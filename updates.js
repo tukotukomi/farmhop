@@ -6,6 +6,25 @@
 // This file is plain data: { date: 'YYYY-MM-DD', title, notes: [...], es: { title, notes }, zh: { title, notes } }.
 export const UPDATES = [
   {
+    date: '2026-11-19',
+    title: 'Harvest’s end',
+    notes: [
+      'The Pumpkin Harvest is over, so spooky sunflowers no longer grow on the road. Thanks for hopping!',
+    ],
+    es: {
+      title: 'Fin de la cosecha',
+      notes: [
+        'La Cosecha de calabazas ha terminado, así que ya no crecen girasoles embrujados en el camino. ¡Gracias por saltar!',
+      ],
+    },
+    zh: {
+      title: '丰收结束',
+      notes: [
+        '南瓜丰收节结束了，路上不再长出闹鬼向日葵。谢谢你一起跳！',
+      ],
+    },
+  },
+  {
     date: '2026-11-10',
     title: 'Room to grow',
     notes: [

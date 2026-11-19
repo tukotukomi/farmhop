@@ -2510,6 +2510,7 @@ function puffed(geo, d) {
 const SPOOKY_AURA = [[0.035, 0.75], [0.08, 0.35]].map(([d, o]) => ({ geo: puffed(SPOOKY_FLOWER_GEO, d), mat: new THREE.MeshBasicMaterial({ color: 0x9b2dff, side: THREE.BackSide, transparent: true, opacity: o, depthWrite: false }), o }));
 const spooky = { on: false, t: 0, k: 0, next: Infinity, flower: null };
 function plantSpooky(lane, at = null) {   // on a free spot of a grass lane that can be reached (at: the host says where)
+  if (!eventOn()) return false;   // only during the Halloween harvest
   const free = [...lane.reach].filter(c => !lane.coins.some(o => o.c === c));
   if (!free.length && at === null) return false;
   const c = at ?? free[Math.abs(lane.r * 7) % free.length];
