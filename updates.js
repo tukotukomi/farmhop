@@ -6,7 +6,7 @@
 // This file is plain data: { date: 'YYYY-MM-DD', title, notes: [...], es: { title, notes }, zh: { title, notes } }.
 export const UPDATES = [
   {
-    date: '2026-11-19',
+    date: '2026-11-25',
     title: 'Harvest’s end',
     notes: [
       'The Pumpkin Harvest is over, so spooky sunflowers no longer grow on the road. Thanks for hopping!',
