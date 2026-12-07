@@ -1,5 +1,6 @@
 // Tuko account: Google sign-in and cloud saves, shared by Tucker's sites (Farm Hop,
-// Fractalize Studio, Fantasy Radio Companion). Firebase does the security: Google
+// Fractalize Studio, Fantasy Radio Companion, Hearth & Highlands, which keeps a copy:
+// tuckermills portfolio/highlands/tuko-account.js). Firebase does the security: Google
 // signs people in, and Firestore's rules (firestore.rules, next to this file) let
 // each person read and write only their own saves, one document per site:
 //
@@ -26,7 +27,7 @@
 // stay as quick as ever for everyone else.
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const KNOWN_APPS = ['farmhop', 'fractalize', 'fantasyradio'];   // also listed in firestore.rules
+const KNOWN_APPS = ['farmhop', 'fractalize', 'fantasyradio', 'highlands'];   // also listed in firestore.rules
 
 function hash(data) {   // FNV-1a over the save with its keys in order: "has it changed?"
   const s = JSON.stringify(data, Object.keys(data || {}).sort());

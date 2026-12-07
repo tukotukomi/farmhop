@@ -7,7 +7,7 @@ service cloud.firestore {
     match /users/{uid}/apps/{app} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
-        && app in ['farmhop', 'fractalize', 'fantasyradio']
+        && app in ['farmhop', 'fractalize', 'fantasyradio', 'highlands']
         && request.resource.data.keys().hasOnly(['v', 'data', 'savedAt', 'device'])
         && request.resource.data.data is map
         && request.resource.data.savedAt == request.time
