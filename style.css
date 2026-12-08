@@ -1451,3 +1451,24 @@ body.pad .navFocus { outline: 4px solid var(--sky); outline-offset: 3px; }
   #book .panelFoot { position: absolute; top: 22px; right: 50px; padding: 0; }   /* Fishing Mastery up by the title, leaving the cards the height */
   #masteryBtn { font-size: 14px; padding: 4px 14px 6px; }
 }
+
+/* ---------- the Game Lounge: inside the barn, another game fills the screen ---------- */
+#lounge.sheet { padding: 0; background: #2b1d33; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+#lounge.sheet.show { animation: loungeIn .35s ease-out; }
+@keyframes loungeIn { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+.loungeBar {
+  flex: none; display: flex; align-items: center; gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 16px);
+  background: var(--cream); border-bottom: 4px solid var(--ink);
+}
+.loungeBar h2 { flex: 1; margin: 0; text-align: left; }
+#loungeClose { position: static; flex: none; width: 42px; height: 42px; }
+#loungeFrame { position: relative; z-index: 1; flex: 1; min-height: 0; width: 100%; border: 0; background: #1d1626; transition: opacity .3s; }
+#loungeFrame.loading { opacity: 0; }
+.loungeWait { position: absolute; inset: 50% 0 auto; margin: 0; text-align: center; color: var(--cream); font-size: 20px; font-weight: 700; animation: loungeBob 1.2s ease-in-out infinite alternate; }
+@keyframes loungeBob { from { opacity: .45; } to { opacity: 1; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .loungeBar { padding-top: calc(env(safe-area-inset-top) + 4px); padding-bottom: 4px; }
+  .loungeBar h2 { font-size: 18px; }
+  #loungeClose { width: 34px; height: 34px; font-size: 16px; }
+}

@@ -125,10 +125,13 @@ export function createAccount({ app, config, read, write, fresh = () => false })
       provider.setCustomParameters({ prompt: 'select_account' });
       // An iPhone Home Screen app goes to Google's page and back (a pop-up there opens
       // in Safari, away from the app); everywhere else a pop-up keeps the game in place.
-      if (navigator.standalone === true) { lsSet(SIGNED, true); return fb.U.signInWithRedirect(auth, provider); }
+      // Inside another site's frame (Hearth & Highlands in Farm Hop's Game Lounge) it's
+      // always the pop-up: Google's page won't open in a frame.
+      const framed = (() => { try { return window.top !== window; } catch { return true; } })();
+      if (navigator.standalone === true && !framed) { lsSet(SIGNED, true); return fb.U.signInWithRedirect(auth, provider); }
       try { await fb.U.signInWithPopup(auth, provider); }
       catch (e) {
-        if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') { lsSet(SIGNED, true); await fb.U.signInWithRedirect(auth, provider); }
+        if (!framed && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { lsSet(SIGNED, true); await fb.U.signInWithRedirect(auth, provider); }
         else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') throw e;
       }
     },

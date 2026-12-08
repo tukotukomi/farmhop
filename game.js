@@ -1783,7 +1783,7 @@ function inKey(f) {
 }
 const sfx = (() => {
   // Signal flow: effects -> master (effects volume) -> out (mute); music -> musicBus (music volume) -> out.
-  let ctx = null, master = null, out = null, musicBus = null, noiseBuf = null;
+  let ctx = null, master = null, out = null, musicBus = null, noiseBuf = null, hushed = false;
   let muted = store.get('bl-mute', false);
   const vol = { music: store.get('bl-vol-music', 0.8), fx: store.get('bl-vol-fx', 0.9) };
   function ensure() {
@@ -2091,8 +2091,12 @@ const sfx = (() => {
     toggle() {
       muted = !muted;
       store.set('bl-mute', muted);
-      if (out) out.gain.value = muted ? 0 : 0.55;
+      if (out) out.gain.value = muted || hushed ? 0 : 0.55;
       return muted;
+    },
+    hush(on) {   // fade everything out (the Game Lounge's game has its own sound), and back
+      hushed = on;
+      if (out) out.gain.setTargetAtTime(muted || on ? 0 : 0.55, ctx.currentTime, 0.12);
     },
     get volumes() { return { ...vol }; },
     setVolume(which, v) {   // which: 'music' or 'fx', v: 0..1
@@ -4108,6 +4112,29 @@ function openLand() {
   $('land').classList.add('show');
   game.picking = true;
 }
+// The Game Lounge, in the barn: Hearth & Highlands (Tucker's hex trading game) fills the
+// screen in a frame, its own home page, with the Tuko account it shares with Farm Hop.
+// While it's open the farm stops drawing and its sounds hush; closing it unloads the game.
+const LOUNGE_URL = 'https://www.tuckermills.com/highlands/';
+const loungeOpen = () => $('lounge').classList.contains('show');
+function openLounge() {
+  if (game.state !== 'farm' || loungeOpen()) return;
+  closeHeroes(); closePond(); closeBunk(); closeStage(); closeLand();
+  sfx.ensure();
+  sfx.creak();   // the big door
+  $('loungeFrame').classList.add('loading');   // (shows once it's drawn: "Heading inside…" till then)
+  $('loungeFrame').src = LOUNGE_URL;
+  $('lounge').classList.add('show');
+  game.picking = true;
+  sfx.hush(true);
+}
+function closeLounge() {
+  if (!loungeOpen()) return;
+  $('lounge').classList.remove('show');
+  $('loungeFrame').src = 'about:blank';
+  game.picking = anyPanel();
+  sfx.hush(false);
+}
 function closeLand() {
   $('land').classList.remove('show');
   game.picking = anyPanel();
@@ -4356,7 +4383,7 @@ function buildHouse(g) {
   g.add(vb.mesh());
   for (const s of [-1, 1]) torch(g, s * 0.75, 3.3, 0.75);                    // torches along the path
 }
-// red barn with white trim, a hayloft and hay bales
+// red barn with white trim and hay bales: the Game Lounge, with its sign over the door
 function buildBarn(g) {
   const vb = new VB(0.45);
   vb.rbox(2.6, 2.0, 2.8, 0, 1.0, 0, 0xc9473a, 0.08);
@@ -4364,7 +4391,12 @@ function buildBarn(g) {
   vb.rbox(1.1, 1.3, 0.06, 0, 0.65, 1.42, 0xa8352c, 0.04);                   // big door
   for (const s of [-1, 1]) vb.rbox(0.08, 1.6, 0.04, 0, 0.65, 1.46, 0xffffff, 0.02, 0, 0, s * 0.7);   // the X
   vb.rbox(1.2, 0.08, 0.05, 0, 1.32, 1.45, 0xffffff, 0.02);
-  vb.rbox(0.6, 0.5, 0.06, 0, 1.75, 1.42, 0x5a2a24, 0.05);                   // hayloft
+  vb.rbox(1.5, 0.56, 0.08, 0, 1.76, 1.44, 0xfff1d8, 0.06);                  // the Game Lounge's sign: a hex tile and a die
+  vb.rbox(1.62, 0.66, 0.05, 0, 1.76, 1.41, 0x3a2442, 0.06);
+  vb.add(prim('hex6', () => new THREE.CylinderGeometry(1, 1, 1, 6)), 0x5fbf4a, -0.32, 1.76, 1.49, Math.PI / 2, 0, 0, 0.2, 0.05, 0.2);
+  vb.add(prim('hex6', () => new THREE.CylinderGeometry(1, 1, 1, 6)), 0x3f8f2f, -0.32, 1.76, 1.47, Math.PI / 2, 0, 0, 0.24, 0.04, 0.24);
+  vb.rbox(0.28, 0.28, 0.12, 0.3, 1.76, 1.5, 0xffffff, 0.05, 0, 0, 0.25);
+  for (const [px, py] of [[-0.07, 0.07], [0, 0], [0.07, -0.07]]) vb.ball(0.026, 0.026, 0.02, 0.3 + px * Math.cos(0.25) - py * Math.sin(0.25), 1.76 + px * Math.sin(0.25) + py * Math.cos(0.25), 1.565, 0x3a2442);
   vb.cyl(0.26, 0.26, 0.5, -1.7, 0.26, 1.6, 0xe8c45c, Math.PI / 2, 0, 0);
   vb.cyl(0.26, 0.26, 0.5, -1.6, 0.72, 1.6, 0xe8c45c, Math.PI / 2, 0, 0);
   g.add(vb.mesh());
@@ -6769,6 +6801,7 @@ function nearUse(w, friend = false) {   // friend: another controller on this sc
   };
   const foot = id => { const p = farm.pieces[id]; return p && worldRect(PIECES[id].foot, p.x, p.z, p.r); };
   near(foot('pond'), 'fishPond', () => (GUEST || friend ? goFish(w.key, 'pad') : openPond()));
+  near(foot('barn'), 'lounge', openLounge);
   if (!GUEST || farm.porch) near(foot('swing'), 'decor.swing', () => goSwing(w, !friend));
   if (friend) return best;
   if (farm.stageBuilt || !GUEST) near(foot('stage'), 'jamStage', stageAct);
@@ -7377,6 +7410,7 @@ function tapFarm(x, y) {
   const pondHit = _ray.intersectObject(farm.pieces.pond.group, true)[0];
   if (pondHit && (GUEST || onDock(pondHit.point))) { goFish(myKey(), 'tap'); return; }
   if (GUEST && farm.stageBuilt && hit(farm.pieces.stage.group)) { openJam(); return; }   // a guest can jump on stage whenever they like
+  if (hit(farm.pieces.barn.group)) { openLounge(); return; }
   if (!GUEST) {   // a guest's taps on other buildings just hop there
     if (hit(farm.pieces.bunk.group)) { openBunk(); return; }
     if (hit(farm.pieces.stage.group)) { stageAct(); return; }
@@ -7457,6 +7491,7 @@ window.addEventListener('keydown', e => {
   if (game.picking && questsOpen()) { if (e.code === 'Escape') closeQuests(); e.preventDefault(); return; }
   if (game.picking && eventOpen()) { if (e.code === 'Escape') { if (eventAsk()) { closeAsk(); refreshEvent(); } else closeEvent(); } else if ((e.code === 'Enter' || e.code === 'Space') && eventAsk()) sayYes(); e.preventDefault(); return; }
   if (game.picking && bagOpen()) { bagKey(e.code); e.preventDefault(); return; }
+  if (game.picking && loungeOpen()) { if (e.code === 'Escape') closeLounge(); return; }   // (keys only reach here when the game in the frame doesn't have them)
   if (game.picking && landOpen()) {   // More Land: Enter buys, Escape closes
     if (e.code === 'Enter' || e.code === 'Space') buyLand();
     else if (e.code === 'Escape') closeLand();
@@ -7631,12 +7666,12 @@ function step(dt) {
   updateFlies(dt);
   hudDay();
   if (jam.open) jamFrame(dt);
-  renderCel();
+  if (!loungeOpen()) renderCel();   // (the Game Lounge covers the screen)
 }
 function frame(now) {
   pollPad();
   const dt = (now - last) / 1000;
-  if (!game.frozen) { watchFrames(dt); step(Math.min(0.05, dt)); }   // frozen: tests drive the frames themselves
+  if (!game.frozen) { if (!loungeOpen()) watchFrames(dt); step(Math.min(0.05, dt)); }   // frozen: tests drive the frames themselves
   last = now;
   requestAnimationFrame(frame);
 }
@@ -9551,6 +9586,8 @@ $('stage').addEventListener('click', e => { if (e.target.id === 'stage') closeSt
 $('swingOff').addEventListener('click', () => { sfx.ensure(); leaveCloseUp(); });
 $('landBuy').addEventListener('click', buyLand);
 $('landClose').addEventListener('click', closeLand);
+$('loungeClose').addEventListener('click', closeLounge);
+$('loungeFrame').addEventListener('load', e => { if (loungeOpen()) e.target.classList.remove('loading'); });
 $('land').addEventListener('click', e => { if (e.target.id === 'land') closeLand(); });
 
 const padCols = () => padSteps().length + 1;   // pad columns: the scale up to its octave (8 for major and minor: D E F# G A B C# D in D major)
@@ -11605,6 +11642,7 @@ function pollPad() {
   if (game.picking && rewardsOpen()) { if (menu($('rewards'))) return; if (pressed(1)) closeRewards(); return; }
   if (game.picking && questsOpen()) { if (menu($('quests'))) return; if (pressed(1)) closeQuests(); return; }
   if (game.picking && eventOpen()) { if (menu(eventAsk() ? $('eventAsk') : $('event'))) return; if ((pressed(0) || pressed(9)) && eventAsk()) sayYes(); else if (pressed(1)) { if (eventAsk()) { closeAsk(); refreshEvent(); } else closeEvent(); } return; }
+  if (game.picking && loungeOpen()) { if (pressed(1)) closeLounge(); return; }
   if (game.picking && landOpen()) { if (menu($('land'))) return; if (pressed(0) || pressed(9)) buyLand(); else if (pressed(1)) closeLand(); return; }
   if (game.picking && bagOpen()) {   // d-pad chooses a fish, A one more, X one fewer, Y all, Start sells, B closes; asked to be sure: A sells, B keeps them
     if (asking()) { if (pressed(0) || pressed(9)) sellFish(); else if (pressed(1)) showSure(false); return; }
