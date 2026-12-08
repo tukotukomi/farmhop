@@ -3709,7 +3709,7 @@ function markSplit() {   // the ink line between the halves
 
 let fishCamHook = null;   // fishing's own camera (set up with the fishing, further down)
 function updateCamera(dt) {
-  if (game.where === 'farm' && (jamCamHook(dt) || fishCamHook?.(dt) || swingCamHook(dt))) return;
+  if (game.where === 'farm' && (loungeCamHook(dt) || jamCamHook(dt) || fishCamHook?.(dt) || swingCamHook(dt))) return;
   if (game.where === 'road') skyClouds(dt, camera.position.x, camera.position.z);   // the hopping game's sky has clouds too
   else clouds.visible = false;                                                       // the farm from above has no sky
   const V = activeView();
@@ -4112,28 +4112,252 @@ function openLand() {
   $('land').classList.add('show');
   game.picking = true;
 }
-// The Game Lounge, in the barn: Hearth & Highlands (Tucker's hex trading game) fills the
-// screen in a frame, its own home page, with the Tuko account it shares with Farm Hop.
-// While it's open the farm stops drawing and its sounds hush; closing it unloads the game.
+// The Game Lounge, in the barn. Tap the barn and your hopper hops over to its door and
+// goes in: a cosy room (a fire, string lights, a rug and shelves of games) where it sits
+// down at the games table, with a little Hearth & Highlands board laid out on it. A card
+// picks the game: Play opens Hearth & Highlands (Tucker's hex trading game) full screen in
+// a frame, on the Tuko account it shares with Farm Hop; its ✕ comes back to the table, and
+// the room's ✕ walks your hopper back out of the door.
+// The room is built once, far off to the side of the farm where nothing else is, and only
+// shown while you're inside. While the game's open the farm stops drawing and its sounds hush.
 const LOUNGE_URL = 'https://www.tuckermills.com/highlands/';
+const ROOM_AT = [-160, 0];   // farm space: well away from the farm and its countryside
+const lounge = { on: false, room: null, model: null, t: 0, fire: [] };
 const loungeOpen = () => $('lounge').classList.contains('show');
-function openLounge() {
-  if (game.state !== 'farm' || loungeOpen()) return;
-  closeHeroes(); closePond(); closeBunk(); closeStage(); closeLand();
+const barnDoor = () => { const p = farm.pieces.barn; return p && pieceToFarm(p, 0, 2.5); };
+function fadeThrough(fn) {   // a quick dip to dark and back, for walking through the door
+  const f = $('loungeFade');
+  f.classList.add('on');
+  setTimeout(() => { fn(); requestAnimationFrame(() => f.classList.remove('on')); }, 280);
+}
+function openLounge() {   // tap the barn (or hop up to it and press X): over to the door, then in
+  if (game.state !== 'farm' || lounge.on || decor.on) return;
+  const me = walkerOf(myKey()), door = barnDoor();
+  if (!me || !door) return;
   sfx.ensure();
+  if (me.sit) standUp(me);
+  if (me.groove) endGroove(me);
+  if (Math.hypot(me.x - door[0], me.z - door[1]) < 0.6) { enterLounge(); return; }
+  hopToward(me.key, door[0], door[1]);
+  me.loungeGo = true;
+}
+function loungeArrive() {   // on the farm, each frame: there yet? (or given up on the way: in you go regardless)
+  const me = walkerOf(myKey());
+  if (!me?.loungeGo || me.leap || me.goal) return;
+  me.loungeGo = false;
+  if (game.state === 'farm' && !decor.on && !anyPanel()) enterLounge();
+}
+function enterLounge() {
+  const me = walkerOf(myKey());
+  if (!me || lounge.on) return;
+  closeHeroes(); closePond(); closeBunk(); closeStage(); closeLand();
   sfx.creak();   // the big door
+  lounge.on = true;
+  game.picking = true;
+  fadeThrough(() => {
+    if (!lounge.on) return;
+    lounge.room ||= buildLoungeRoom();
+    if (lounge.model) { lounge.room.remove(lounge.model.group); disposeHero(lounge.model); }
+    lounge.model = (HEROES.find(h => h.id === me.id) || hero()).build();   // a copy of your hopper, sat at the table
+    bendBody({ id: me.id, m: lounge.model }, true);
+    const [sx, sy, sz] = lounge.room.userData.seat;
+    lounge.model.group.position.set(sx, sy - (HIPS[me.id] ?? 0.22) * 1.3 + 0.02, sz);
+    lounge.model.group.rotation.y = Math.PI;   // facing the table (and the camera beyond it)
+    lounge.room.add(lounge.model.group);
+    lounge.room.visible = true;
+    lounge.t = 0;
+    me.inside = true;
+    hideWalker(me, true);
+    document.body.classList.add('lounging');
+    $('loungeRoom').hidden = false;
+    $('loungePlay').focus({ preventScroll: true });
+  });
+}
+function leaveLounge(now = false) {   // back out of the door onto the farm
+  if (!lounge.on) return;
+  if (loungeOpen()) closeLounge();
+  const out = () => {
+    lounge.on = false;
+    if (lounge.room) lounge.room.visible = false;
+    if (lounge.model) { lounge.room.remove(lounge.model.group); disposeHero(lounge.model); lounge.model = null; }
+    perspCam.fov = perspCam.aspect < 1 ? 78 : 52;
+    perspCam.updateProjectionMatrix();
+    document.body.classList.remove('lounging');
+    $('loungeRoom').hidden = true;
+    game.picking = anyPanel();
+    const me = walkerOf(myKey()), door = barnDoor();
+    if (!me) return;
+    me.inside = false;
+    hideWalker(me, false);
+    if (door) {
+      me.x = me.tx = door[0]; me.z = me.tz = door[1];
+      farmCam.x = clamp(door[0], FARM_PAN.x0, FARM_PAN.x1);   // the view comes round to the barn door
+      farmCam.z = clamp(door[1] + 1.4, FARM_PAN.z0, FARM_PAN.z1);
+    }
+    me.face = (farm.pieces.barn?.r || 0) * Math.PI / 2;   // facing out of the door
+    me.hop = 0.4;
+    me.wait = rand(1, 3);
+  };
+  if (now) out();
+  else { sfx.creak(); fadeThrough(out); }
+}
+function playLounge() {   // Play: Hearth & Highlands, full screen
+  if (!lounge.on || loungeOpen()) return;
+  sfx.ensure();
   $('loungeFrame').classList.add('loading');   // (shows once it's drawn: "Heading inside…" till then)
   $('loungeFrame').src = LOUNGE_URL;
   $('lounge').classList.add('show');
   game.picking = true;
   sfx.hush(true);
 }
-function closeLounge() {
+function closeLounge() {   // the game's ✕: back to the table
   if (!loungeOpen()) return;
   $('lounge').classList.remove('show');
   $('loungeFrame').src = 'about:blank';
-  game.picking = anyPanel();
+  game.picking = anyPanel() || lounge.on;
   sfx.hush(false);
+  if (lounge.on) $('loungePlay').focus({ preventScroll: true });
+}
+// The room, in its own space: the floor at y = 0, the games table in the middle, the camera
+// out front (+z) looking in. A dollhouse: three walls and beams, no ceiling or front wall,
+// and the shell casts no shadows, so the sun lights the room from above.
+function buildLoungeRoom() {
+  const g = new THREE.Group(), shell = new VB(0.5), v = new VB(0.6);
+  const WOOD = 0xc8915a, PLANK = 0xb07a4a, WALL = 0xa8693f, BEAM = 0x6e4a2e, INK = 0x3a2442;
+  // floor, walls and beams
+  shell.rbox(8.4, 0.2, 10, 0, -0.1, 1.6, WOOD, 0.04);                          // (deep and tall enough to fill a phone held upright)
+  for (let z = -3.1; z < 6.5; z += 0.55) shell.rbox(8.3, 0.02, 0.03, 0, 0.005, z, PLANK, 0.01);
+  shell.rbox(8.4, 7.5, 0.25, 0, 3.75, -3.4, WALL, 0.05);
+  for (let y = 0.5; y < 7.4; y += 0.5) shell.rbox(8.3, 0.03, 0.05, 0, y, -3.27, 0x8f5734, 0.01);
+  for (const x of [-4.1, 4.1]) {
+    shell.rbox(0.25, 7.5, 6.4, x, 3.75, -0.2, 0xb87a4c, 0.05);
+    for (let y = 0.5; y < 7.4; y += 0.5) shell.rbox(0.05, 0.03, 6.3, x - Math.sign(x) * 0.13, y, -0.2, 0x9a6440, 0.01);
+  }
+  for (const z of [-2.2, -0.6, 1.0]) shell.rbox(8.2, 0.26, 0.26, 0, 3.7, z, BEAM, 0.05);
+  shell.rbox(0.26, 0.26, 6.2, -2.6, 3.95, -0.2, BEAM, 0.05);
+  shell.rbox(0.26, 0.26, 6.2, 2.6, 3.95, -0.2, BEAM, 0.05);
+  // a window on the back wall, looking out at the sky
+  shell.rbox(1.5, 1.2, 0.08, 1.2, 2.35, -3.24, 0xbfe6ff, 0.04);
+  shell.rbox(1.7, 0.12, 0.14, 1.2, 1.72, -3.2, 0xfff1d8, 0.03);
+  shell.rbox(1.7, 0.12, 0.12, 1.2, 2.98, -3.2, 0xfff1d8, 0.03);
+  for (const x of [0.43, 1.2, 1.97]) shell.rbox(0.09, 1.3, 0.12, x, 2.35, -3.2, 0xfff1d8, 0.03);
+  shell.rbox(1.6, 0.08, 0.12, 1.2, 2.35, -3.2, 0xfff1d8, 0.03);
+  const sm = shell.mesh();
+  sm.castShadow = false;
+  sm.receiveShadow = true;
+  g.add(sm);
+
+  // the fireplace, on the back wall at the left
+  const FX = -2.3, FZ = -3.0;
+  for (let i = 0; i < 9; i++) {   // a stone surround: two jambs and a lintel
+    const side = i < 3 ? -1 : i < 6 ? 1 : 0, k = i % 3;
+    if (side) v.rbox(0.42, 0.5, 0.5, FX + side * 0.72, 0.25 + k * 0.5, FZ, [0x9aa0a6, 0xb4babf, 0x878d94][(i + k) % 3], 0.1);
+    else v.rbox(0.62, 0.36, 0.5, FX - 0.62 + k * 0.62, 1.7, FZ, [0xb4babf, 0x9aa0a6, 0xc4c0b8][k], 0.1);
+  }
+  v.rbox(2.1, 0.14, 0.7, FX, 1.95, FZ + 0.05, BEAM, 0.04);                    // the mantel
+  v.rbox(1.0, 1.3, 0.3, FX, 0.7, FZ - 0.08, 0x2b1d33, 0.05);                   // the dark firebox
+  v.rbox(1.5, 0.08, 0.6, FX, 0.04, FZ + 0.45, 0x878d94, 0.03);                 // the hearthstone
+  for (const a of [-0.35, 0.35]) v.cyl(0.08, 0.08, 0.75, FX, 0.18, FZ + 0.12, 0x7a4a1c, Math.PI / 2, a, 0);   // crossed logs
+  for (const [x, h, c] of [[-0.18, 0.42, 0xff8a2a], [0.02, 0.58, 0xffb02a], [0.2, 0.38, 0xff8a2a], [0.02, 0.32, 0xffe08a]]) v.cone(0.13, h, FX + x, 0.25 + h / 2, FZ + 0.15, c);
+  v.cyl(0.12, 0.1, 0.3, FX - 0.6, 2.17, FZ + 0.05, 0xd8473a);                  // on the mantel: a pot, a clock and a candle
+  v.rbox(0.3, 0.36, 0.16, FX, 2.2, FZ + 0.05, 0xfff1d8, 0.06);
+  v.cyl(0.11, 0.11, 0.03, FX, 2.22, FZ + 0.14, 0x5bb4ff, Math.PI / 2, 0, 0);
+  v.cyl(0.05, 0.05, 0.24, FX + 0.6, 2.14, FZ + 0.05, 0xfff8ec);
+  // shelves of games on the right wall, near the back
+  for (const y of [0.9, 1.65, 2.4]) v.rbox(0.42, 0.08, 1.9, 3.75, y, -1.9, BEAM, 0.03);
+  const BOXES = [0xd8473a, 0x5bb4ff, 0xffcc1a, 0x6bd864, 0xb070ff, 0xff8fc8, 0xff8a2a];
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) {
+    const w = 0.34 + ((i * 3 + r) % 3) * 0.06, hh = 0.42 + ((i + r) % 2) * 0.1;
+    v.rbox(0.32, hh, w, 3.72, 0.94 + r * 0.75 + hh / 2, -2.6 + i * 0.47, BOXES[(i * 2 + r) % BOXES.length], 0.03);
+  }
+  v.cyl(0.13, 0.1, 0.22, 3.72, 2.55, -1.0, 0xd8473a);                          // a plant up top
+  for (let i = 0; i < 6; i++) v.ball(0.1, 0.16, 0.1, 3.72 + Math.cos(i) * 0.1, 2.75 + (i % 2) * 0.08, -1.0 + Math.sin(i) * 0.1, 0x5fbf4a);
+  // a round rug, the games table and its chairs
+  const ring = (r, c, y) => v.cyl(r, r, 0.02, 0, y, 0, c);
+  ring(2.0, 0xd8473a, 0.01); ring(1.75, 0xfff1d8, 0.016); ring(1.5, 0x5f7fd8, 0.022); ring(1.25, 0xfff1d8, 0.028); ring(1.0, 0xd8473a, 0.034);
+  v.cyl(1.05, 1.05, 0.12, 0, 0.8, 0, 0x9c6b3c);                                // the table top
+  v.cyl(0.16, 0.2, 0.75, 0, 0.4, 0, 0x7a4a1c);
+  v.cyl(0.5, 0.55, 0.08, 0, 0.04, 0, 0x7a4a1c);
+  const chair = (x, z, a) => {   // a chair at (x, z), its back away from the table
+    const c = Math.cos(a), sn = Math.sin(a), at = (u, w) => [x + u * c + w * sn, z - u * sn + w * c];
+    v.rbox(0.6, 0.08, 0.6, x, 0.5, z, 0xb88a5a, 0.03, 0, a, 0);
+    for (const [u, w] of [[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]]) { const [px, pz] = at(u, w); v.cyl(0.04, 0.04, 0.5, px, 0.25, pz, 0x9a6f45); }
+    const [bx, bz] = at(0, -0.28);
+    v.rbox(0.6, 0.62, 0.08, bx, 0.86, bz, 0xb88a5a, 0.03, 0, a, 0);
+    for (const u of [-0.15, 0.15]) { const [px, pz] = at(u, -0.28); v.rbox(0.05, 0.5, 0.09, px, 0.86, pz, 0x9a6f45, 0.02, 0, a, 0); }
+  };
+  chair(0, -1.45, 0);                    // yours, across the table, facing out
+  chair(-1.45, 0.05, Math.PI / 2);
+  chair(1.45, 0.05, -Math.PI / 2);
+  v.rbox(0.62, 0.05, 0.5, -1.47, 0.57, 0.12, 0x5f7fd8, 0.03, 0, Math.PI / 2, 0.08);   // a blanket over one, in blue and cream
+  v.rbox(0.62, 0.052, 0.1, -1.47, 0.575, 0.12, 0xfff1d8, 0.02, 0, Math.PI / 2, 0.08);
+  // the little Hearth & Highlands board on the table: seven hex tiles, a few pieces and the dice
+  const HEX = () => prim('hex6', () => new THREE.CylinderGeometry(1, 1, 1, 6));
+  const TILES = [0x6bd864, 0xe8c45c, 0x5fa8ff, 0xa070e0, 0xc9473a, 0x3f8f2f, 0xe9d8a6];
+  TILES.forEach((c, i) => {
+    const a = i * Math.PI / 3 + Math.PI / 6, d = i === 6 ? 0 : 0.33;
+    v.add(HEX(), c, Math.cos(a) * d, 0.885, Math.sin(a) * d, 0, Math.PI / 6, 0, 0.18, 0.05, 0.18);
+  });
+  v.add(HEX(), 0x5ccaf0, 0, 0.865, 0, 0, Math.PI / 6, 0, 0.62, 0.02, 0.62);   // the sea round the island
+  for (const [x, z, c] of [[0.16, 0.1, 0xff5fa2], [-0.2, -0.16, 0x5bb4ff], [0.05, -0.3, 0xffcc1a]]) {   // little houses
+    v.rbox(0.08, 0.06, 0.08, x, 0.94, z, c, 0.015);
+    v.cone(0.07, 0.06, x, 1.0, z, c, 0, Math.PI / 4, 0);
+  }
+  for (const [x, z, r] of [[0.62, 0.42, 0.3], [0.76, 0.3, -0.4]]) v.rbox(0.11, 0.11, 0.11, x, 0.92, z, 0xffffff, 0.025, 0, r, 0);   // the dice
+  for (let i = 0; i < 4; i++) v.rbox(0.16, 0.012, 0.22, -0.7 + i * 0.02, 0.87 + i * 0.012, 0.38, [0xe8c45c, 0x5fa8ff, 0xa070e0, 0x6bd864][i], 0.01, 0, 0.3, 0);   // a hand of cards
+  // string lights along the front beam
+  const bulbs = [];
+  for (let i = 0; i < 13; i++) {
+    const x = -3.6 + i * 0.6, y = 3.48 - Math.sin(i / 12 * Math.PI) * 0.25;
+    v.ball(0.06, 0.08, 0.06, x, y, 1.0, [0xffe08a, 0xff8fc8, 0x9be0ff][i % 3]);
+    bulbs.push([x, y - 0.02, 1.0]);
+  }
+  const m = v.mesh();
+  m.castShadow = true;
+  m.receiveShadow = true;
+  g.add(m);
+  // their glow, always on in here (the farm's own lights only glow after dark)
+  const glow = (x, y, z, color, size, o) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: o }));
+    sp.position.set(x, y, z);
+    sp.scale.setScalar(size);
+    sp.layers.set(GLOW_LAYER);
+    g.add(sp);
+    return sp;
+  };
+  bulbs.forEach(([x, y, z], i) => glow(x, y, z, [0xffe08a, 0xff8fc8, 0x9be0ff][i % 3], 0.5, 0.75));
+  lounge.fire = [glow(FX, 0.55, FZ + 0.3, 0xff8a2a, 1.9, 0.9), glow(FX, 0.45, FZ + 0.35, 0xffd23f, 1.0, 0.8)];
+  glow(FX + 0.6, 2.33, FZ + 0.08, 0xffe08a, 0.45, 0.8);                      // the candle
+  g.userData.seat = [0, 0.54, -1.42];                                          // the seat of your chair
+  g.position.set(ROOM_AT[0], 0, ROOM_AT[1]);
+  g.visible = false;
+  farm.group.add(g);
+  return g;
+}
+// Inside: a camera out front looking in over the table, drifting a little, and the fire flickers.
+function loungeCamHook(dt) {
+  if (!lounge.on || !lounge.room?.visible) return false;
+  if (game.state !== 'farm') { leaveLounge(true); return false; }
+  lounge.t += dt;
+  const t = lounge.t, tall = perspCam.aspect < 1;
+  useCamera(perspCam);
+  const fov = tall ? 64 : 42;
+  if (perspCam.fov !== fov) { perspCam.fov = fov; perspCam.updateProjectionMatrix(); }
+  const bx = farm.group.position.x + ROOM_AT[0], bz = farm.group.position.z + ROOM_AT[1];
+  const back = tall ? 5.6 : 5.2, up = tall ? 3.0 : 2.6, side = !tall && window.innerHeight <= 520 ? 1.4 : 0;   // a phone on its side: the table to the left of the card
+  camera.position.set(bx + side + Math.sin(t * 0.21) * 0.35, up + Math.sin(t * 0.17) * 0.06, bz + back);
+  camera.lookAt(swingCam.look.set(bx + side, tall ? 0.7 : 1.05, bz - 0.6));
+  camera.updateMatrixWorld();
+  for (const [i, f] of lounge.fire.entries()) {
+    f.scale.setScalar((i ? 1.0 : 1.9) * (1 + Math.sin(t * 11 + i * 2) * 0.05 + Math.sin(t * 17.3 + i) * 0.04));
+    f.material.opacity = (i ? 0.8 : 0.9) * (0.88 + Math.sin(t * 9.7 + i * 3) * 0.12);
+  }
+  sun.position.copy(swingCam.look).add(SUN_OFF);
+  sun.target.position.copy(swingCam.look);
+  setShadowSpan(FISH_SHADOW);
+  sun.updateMatrixWorld();
+  sun.target.updateMatrixWorld();
+  return true;
 }
 function closeLand() {
   $('land').classList.remove('show');
@@ -6187,6 +6411,7 @@ function updateFarm(dt) {
   stageShows(dt);
   updateWalkers(dt, t);
   updateDance(dt, t);
+  loungeArrive();
 }
 
 // ---------- shows on the Jam Stage ----------
@@ -6379,7 +6604,7 @@ function syncPlayerWalkers() {
   for (const w of [...farm.walkers]) if (isPlayerKey(w.key) && want.get(w.key) !== w.id) removeWalker(w);
   for (const [key, id] of want) if (!walkerOf(key)) addWalker(HEROES.find(h => h.id === id), null, key);
   const played = new Set(want.values());
-  for (const w of farm.walkers) if (!isPlayerKey(w.key)) hideWalker(w, played.has(w.id) && w.id !== heroId);
+  for (const w of farm.walkers) if (!isPlayerKey(w.key)) hideWalker(w, (played.has(w.id) && w.id !== heroId) || !!w.inside);
   toGuests({ t: 'crew', walkers: crewList() });
 }
 const crewList = () => farm.walkers.map(w => ({ k: w.key, hero: w.id, hidden: !!w.hidden, host: w.key === heroId, col: isPlayerKey(w.key) ? colorOf(+w.key.slice(1)) : 0, x: w.x, z: w.z, tx: w.tx, tz: w.tz }));
@@ -7492,6 +7717,7 @@ window.addEventListener('keydown', e => {
   if (game.picking && eventOpen()) { if (e.code === 'Escape') { if (eventAsk()) { closeAsk(); refreshEvent(); } else closeEvent(); } else if ((e.code === 'Enter' || e.code === 'Space') && eventAsk()) sayYes(); e.preventDefault(); return; }
   if (game.picking && bagOpen()) { bagKey(e.code); e.preventDefault(); return; }
   if (game.picking && loungeOpen()) { if (e.code === 'Escape') closeLounge(); return; }   // (keys only reach here when the game in the frame doesn't have them)
+  if (lounge.on) { if (e.code === 'Escape') leaveLounge(); else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); playLounge(); } return; }   // at the games table
   if (game.picking && landOpen()) {   // More Land: Enter buys, Escape closes
     if (e.code === 'Enter' || e.code === 'Space') buyLand();
     else if (e.code === 'Escape') closeLand();
@@ -9587,6 +9813,8 @@ $('swingOff').addEventListener('click', () => { sfx.ensure(); leaveCloseUp(); })
 $('landBuy').addEventListener('click', buyLand);
 $('landClose').addEventListener('click', closeLand);
 $('loungeClose').addEventListener('click', closeLounge);
+$('loungePlay').addEventListener('click', playLounge);
+$('loungeLeave').addEventListener('click', () => leaveLounge());
 $('loungeFrame').addEventListener('load', e => { if (loungeOpen()) e.target.classList.remove('loading'); });
 $('land').addEventListener('click', e => { if (e.target.id === 'land') closeLand(); });
 
@@ -11643,6 +11871,7 @@ function pollPad() {
   if (game.picking && questsOpen()) { if (menu($('quests'))) return; if (pressed(1)) closeQuests(); return; }
   if (game.picking && eventOpen()) { if (menu(eventAsk() ? $('eventAsk') : $('event'))) return; if ((pressed(0) || pressed(9)) && eventAsk()) sayYes(); else if (pressed(1)) { if (eventAsk()) { closeAsk(); refreshEvent(); } else closeEvent(); } return; }
   if (game.picking && loungeOpen()) { if (pressed(1)) closeLounge(); return; }
+  if (lounge.on) { if (pressed(0) || pressed(9)) playLounge(); else if (pressed(1)) leaveLounge(); return; }
   if (game.picking && landOpen()) { if (menu($('land'))) return; if (pressed(0) || pressed(9)) buyLand(); else if (pressed(1)) closeLand(); return; }
   if (game.picking && bagOpen()) {   // d-pad chooses a fish, A one more, X one fewer, Y all, Start sells, B closes; asked to be sure: A sells, B keeps them
     if (asking()) { if (pressed(0) || pressed(9)) sellFish(); else if (pressed(1)) showSure(false); return; }
@@ -11808,7 +12037,7 @@ if (guestNet) {
       if (w && w.id !== c.hero) { removeWalker(w); w = null; }
       if (!w) w = Object.assign(addWalker(HEROES.find(h => h.id === c.hero) || HEROES[0], [c.x, c.z], c.k), { tx: c.tx, tz: c.tz });
       else if (c.k !== myKey() && !w.leap && Math.hypot(w.x - c.x, w.z - c.z) > 0.6) Object.assign(w, { x: c.x, z: c.z, tx: c.tx, tz: c.tz });
-      hideWalker(w, c.hidden);
+      hideWalker(w, c.hidden || !!w.inside);
       w.isHost = !!c.host;
       w.col = c.col ?? 0;
     }

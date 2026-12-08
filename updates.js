@@ -9,20 +9,23 @@ export const UPDATES = [
     date: '2026-12-08',
     title: 'The Game Lounge',
     notes: [
-      'The barn is now the Game Lounge. Tap it to step inside and play Hearth & Highlands, a game of trading and building across a little island.',
+      'The barn is now the Game Lounge. Tap it and your hopper hops over, goes in and sits down at a cosy games table by the fire.',
+      'From the table, play Hearth & Highlands, a game of trading and building across a little island.',
       'Sign in there with the same Google account as your farm to pick up your games on any device.',
     ],
     es: {
       title: 'La Sala de juegos',
       notes: [
-        'El granero ahora es la Sala de juegos. Tócalo para entrar y jugar a Hearth & Highlands, un juego de comerciar y construir en una pequeña isla.',
+        'El granero ahora es la Sala de juegos. Tócalo y tu saltarín irá, entrará y se sentará a una acogedora mesa de juegos junto al fuego.',
+        'Desde la mesa, juega a Hearth & Highlands, un juego de comerciar y construir en una pequeña isla.',
         'Inicia sesión allí con la misma cuenta de Google que tu granja para seguir tus partidas en cualquier dispositivo.',
       ],
     },
     zh: {
       title: '游戏室',
       notes: [
-        '谷仓现在变成了游戏室。点一下走进去，就能玩 Hearth & Highlands，一款在小岛上交易和建造的游戏。',
+        '谷仓现在变成了游戏室。点一下，你的跳跳会跑过去走进门，在炉火旁温馨的游戏桌边坐下。',
+        '在桌边就能玩 Hearth & Highlands，一款在小岛上交易和建造的游戏。',
         '在那里用和农场相同的 Google 账号登录，就能在任何设备上继续你的对局。',
       ],
     },
