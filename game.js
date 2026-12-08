@@ -4122,7 +4122,7 @@ function openLand() {
 // shown while you're inside. While the game's open the farm stops drawing and its sounds hush.
 const LOUNGE_URL = 'https://www.tuckermills.com/highlands/';
 const ROOM_AT = [-160, 0];   // farm space: well away from the farm and its countryside
-const lounge = { on: false, room: null, model: null, t: 0, fire: [] };
+const lounge = { on: false, room: null, model: null, t: 0, fire: [], table: null, asked: null };
 const loungeOpen = () => $('lounge').classList.contains('show');
 const barnDoor = () => { const p = farm.pieces.barn; return p && pieceToFarm(p, 0, 2.5); };
 function fadeThrough(fn) {   // a quick dip to dark and back, for walking through the door
@@ -4170,6 +4170,8 @@ function enterLounge() {
     hideWalker(me, true);
     document.body.classList.add('lounging');
     $('loungeRoom').hidden = false;
+    lounge.asked = null;   // (a game may have started or ended since last time)
+    lookUpTable();
     $('loungePlay').focus({ preventScroll: true });
   });
 }
@@ -4201,11 +4203,35 @@ function leaveLounge(now = false) {   // back out of the door onto the farm
   if (now) out();
   else { sfx.creak(); fadeThrough(out); }
 }
-function playLounge() {   // Play: Hearth & Highlands, full screen
+// The table's card. Signed in, Farm Hop looks up your Hearth & Highlands save on the
+// Tuko account (the same person, so the same account): with a game going, the card says
+// so and Continue takes you straight back to your seat. The seat goes over in the link's
+// #seat=, which never leaves this device. Signed out, it says where to sign in.
+const HL_ROOM = /^highlands-[A-HJKMNP-Z2-9]{6}$/, HL_SEAT = /^[A-Za-z0-9_-]{8,64}$/;
+function showLoungeCard() {
+  const tb = lounge.table, code = tb && tb.room.slice(10, 13) + '-' + tb.room.slice(13);
+  $('loungeSay').textContent = tb ? t(tb.playing ? 'loungeHHGame' : 'loungeHHLobby', { code }) : t('loungeHH');
+  $('loungePlay').textContent = t(tb ? 'loungeGo' : 'loungePlay');
+  $('loungeOther').hidden = !tb;
+  $('loungeSignIn').hidden = !account || !account.state.ready || !!account.state.user;
+}
+async function lookUpTable() {
+  const u = account?.state.user;
+  showLoungeCard();
+  if (!u || lounge.asked === u.uid) return;
+  lounge.asked = u.uid;
+  try {
+    const tb = (await account.peek('highlands'))?.table;
+    lounge.table = tb && HL_ROOM.test(tb.room) && HL_SEAT.test(tb.pid || '') ? { room: tb.room, pid: tb.pid, playing: !!tb.playing } : null;
+  } catch (e) { console.warn('lounge', e); lounge.asked = null; }
+  if (lounge.on) showLoungeCard();
+}
+function playLounge(home = false) {   // Play (or Continue): Hearth & Highlands, full screen
   if (!lounge.on || loungeOpen()) return;
   sfx.ensure();
+  const tb = !home && lounge.table;
   $('loungeFrame').classList.add('loading');   // (shows once it's drawn: "Heading inside…" till then)
-  $('loungeFrame').src = LOUNGE_URL;
+  $('loungeFrame').src = tb ? LOUNGE_URL + '?room=' + tb.room + '&join=1#seat=' + tb.pid : LOUNGE_URL;
   $('lounge').classList.add('show');
   game.picking = true;
   sfx.hush(true);
@@ -9813,7 +9839,8 @@ $('swingOff').addEventListener('click', () => { sfx.ensure(); leaveCloseUp(); })
 $('landBuy').addEventListener('click', buyLand);
 $('landClose').addEventListener('click', closeLand);
 $('loungeClose').addEventListener('click', closeLounge);
-$('loungePlay').addEventListener('click', playLounge);
+$('loungePlay').addEventListener('click', () => playLounge());
+$('loungeOther').addEventListener('click', () => playLounge(true));
 $('loungeLeave').addEventListener('click', () => leaveLounge());
 $('loungeFrame').addEventListener('load', e => { if (loungeOpen()) e.target.classList.remove('loading'); });
 $('land').addEventListener('click', e => { if (e.target.id === 'land') closeLand(); });
@@ -11058,6 +11085,7 @@ const account = window.TUKO_FIREBASE && !GUEST ? createAccount({
   fresh: data => !['bl-coins', 'bl-top', 'bl-owned', 'bl-pond', 'bl-fish', 'bl-bag', 'bl-supporter', 'bl-bunk', 'bl-stage'].some(k => k in data),
 }) : null;
 if (account) onLocalSave = () => account.changed();
+if (account) account.on(() => { if (lounge.on) lookUpTable(); });   // the Game Lounge's card: signed in (or out) while at the table
 function farmSummary(data) {   // "12 sunflowers · 3 hoppers · pond level 4 · best 57"
   const v = (k, d) => { try { return JSON.parse(data[k]) ?? d; } catch { return d; } };
   return t('acct.sum', { coins: v('bl-coins', 0), hoppers: 1 + v('bl-owned', []).length, pond: v('bl-pond', 0), top: v('bl-top', 0), fish: Object.keys(v('bl-fish', {})).length });
@@ -12115,4 +12143,4 @@ if (guestNet) {
   placeFarmHero();
   setHint();
 }
-if (new URLSearchParams(location.search).has('debug')) window.__hop = { party, peers, die, respawn, laneAt, P, game, lanes, move, step, pollPad, get camera() { return camera; }, farm, sfx, renderer, scene, watchFrames, autoQ, jam, fishers, FISH, songRhythm, goFish, landFish, rollFish, goSwing, standUp, walkerOf, swingCam, farmCam, offBeat, stageShow: show, shots, myKey, get music() { return music; }, farmTime(k) { farmTimeAt = k; }, farmLight, lamps, get tapHelp() { return tap; }, keyNow, pentHz, songKey, buyKey, setShopTab, setKeyScale, noteFreq, spooky, startSpooky, endSpooky, goRoad, lanes, spawnMover, settleEvent, addPumpkin, bonePad, buildPumpking, openJam, closeJam, layoutStage, syncTune, tuneSync, earLag, heardBeat, startDay, syncStage, showCount, stageCrew, onPlayer, assign, nearUse, pollPad, addPiece, trackPlayers, farmPlayers, buyPorch, shopPorch, openRewards, goDance, endGroove, leaveCloseUp, mastered, caughtOn, openMastery, refreshMastery, setDance, placeSquare, fishBook: () => fishBook, setBook: b => { fishBook = b; store.set(FISH_KEY, b); }, questAdd, questsToday, openQuests, rowDice, flipLane, startReel, reelGame, reelBeats, showCatch, sushi, dash, mealOf, feedSushi, openSushi, closeSushi, cookSushi, eatSushi, buySushi, startSushi, SUSHI, dropFlower, get pumpkins() { return pumpkins; }, get counting() { return counting; } };
+if (new URLSearchParams(location.search).has('debug')) window.__hop = { lounge, showLoungeCard, party, peers, die, respawn, laneAt, P, game, lanes, move, step, pollPad, get camera() { return camera; }, farm, sfx, renderer, scene, watchFrames, autoQ, jam, fishers, FISH, songRhythm, goFish, landFish, rollFish, goSwing, standUp, walkerOf, swingCam, farmCam, offBeat, stageShow: show, shots, myKey, get music() { return music; }, farmTime(k) { farmTimeAt = k; }, farmLight, lamps, get tapHelp() { return tap; }, keyNow, pentHz, songKey, buyKey, setShopTab, setKeyScale, noteFreq, spooky, startSpooky, endSpooky, goRoad, lanes, spawnMover, settleEvent, addPumpkin, bonePad, buildPumpking, openJam, closeJam, layoutStage, syncTune, tuneSync, earLag, heardBeat, startDay, syncStage, showCount, stageCrew, onPlayer, assign, nearUse, pollPad, addPiece, trackPlayers, farmPlayers, buyPorch, shopPorch, openRewards, goDance, endGroove, leaveCloseUp, mastered, caughtOn, openMastery, refreshMastery, setDance, placeSquare, fishBook: () => fishBook, setBook: b => { fishBook = b; store.set(FISH_KEY, b); }, questAdd, questsToday, openQuests, rowDice, flipLane, startReel, reelGame, reelBeats, showCatch, sushi, dash, mealOf, feedSushi, openSushi, closeSushi, cookSushi, eatSushi, buySushi, startSushi, SUSHI, dropFlower, get pumpkins() { return pumpkins; }, get counting() { return counting; } };

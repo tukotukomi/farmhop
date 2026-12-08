@@ -19,6 +19,7 @@
 //   acct.prepare()   // load Firebase ahead (e.g. when the sign-in button shows), so the
 //                    // click opens Google's pop-up at once: browsers block late pop-ups
 //   acct.signIn()  acct.signOut()  acct.changed()  acct.keep('device' | 'account')  acct.deleteAll()
+//   acct.peek('highlands')   // another site's save for the same person (read only): its data, or null
 //
 // status: 'off' (signed out), 'syncing', 'saved', 'error', 'conflict' (this device and
 // the account both moved on since they last agreed: the site asks which to keep).
@@ -134,6 +135,12 @@ export function createAccount({ app, config, read, write, fresh = () => false })
         if (!framed && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { lsSet(SIGNED, true); await fb.U.signInWithRedirect(auth, provider); }
         else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') throw e;
       }
+    },
+    async peek(other) {   // Farm Hop's Game Lounge looks up your Hearth & Highlands table this way
+      if (!KNOWN_APPS.includes(other)) throw new Error('tuko-account: unknown app ' + other);
+      if (!fb || !state.user) return null;
+      const snap = await fb.F.getDoc(fb.F.doc(db, 'users', state.user.uid, 'apps', other));
+      return snap.exists() ? snap.data().data || null : null;
     },
     async signOut() {   // the save stays on this device
       if (!auth) return;
