@@ -575,13 +575,13 @@ export function createMusic(ctx, out) {
   function sleighBells(t, vol) {   // a shake of the harness: a hiss of metal, and two bright pings in it
     noise(t, 0.09, vol, 'highpass', 8500);
     noise(t + 0.028, 0.06, vol * 0.6, 'bandpass', 10500);
-    for (const f of [5870, 7400]) {
+    for (const f of [4430, 5870, 7400]) {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.frequency.value = f * (0.99 + Math.random() * 0.02);
-      g.gain.setValueAtTime(vol * 0.11, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      g.gain.setValueAtTime(vol * 0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
       o.connect(g).connect(bus);
-      o.start(t); o.stop(t + 0.14);
+      o.start(t); o.stop(t + 0.16);
     }
   }
   function woodblock(t, f, vol) {   // clip, clop
@@ -598,7 +598,11 @@ export function createMusic(ctx, out) {
   // off-beats over a strolling bass, warm strings behind, and the tune on the bells.
   function playWinter(t, bar, s) {
     const sec = Math.floor(bar / 8), i = bar % 8, [prog, tune] = WINTER_FORM[sec], chord = prog[i].map(note), bridge = sec === 2;
-    if (s % 2 === 0) sleighBells(t, s % 8 === 4 ? 0.075 : s % 4 === 0 ? 0.05 : 0.03);
+    // the sleigh bells, out in front all the way through: a big shake on every beat, a lighter one
+    // between, a skipping sixteenth before 2 and 4, and a long roll to finish every fourth bar
+    if (s % 4 === 0) { sleighBells(t, s % 8 === 4 ? 0.135 : 0.11); sleighBells(t + STEP * 0.5, 0.05); }
+    else if (s % 4 === 2) sleighBells(t, 0.08);
+    else if (s % 8 === 3 || (i % 4 === 3 && s > 8)) sleighBells(t, 0.055 + (i % 4 === 3 ? s * 0.004 : 0));
     if (!bridge) {   // clip-clop, clip-clop, and a skip into the next bar
       if (s % 4 === 0) woodblock(t, 1080, 0.085);
       if (s % 4 === 2) woodblock(t, 780, 0.06);

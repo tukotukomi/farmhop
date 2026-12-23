@@ -15,6 +15,7 @@ export const UPDATES = [
       'Pick up Candy Canes and trade them for Santa Claus, Comet, a Christmas Tree, an Ice Pond and Santa’s Cabin.',
       'The Skating Rink has room for six. Hop onto the ice, then tap for a spinning jump.',
       'Captain Awesome has a pink bunny suit. It costs one Candy Cane.',
+      'The Candy Cane Guitar: 20 Candy Canes, and any hopper can jam on it.',
       'Snow has settled on the farm, with a flurry now and then.',
     ],
     es: {
@@ -26,6 +27,7 @@ export const UPDATES = [
         'Recoge bastones de caramelo y cámbialos por Papá Noel, Cometa, un árbol de Navidad, un Estanque helado y la Cabaña de Papá Noel.',
         'En la Pista de patinaje caben seis. Salta al hielo y toca para hacer un salto con giro.',
         'El Capitán Genial tiene un traje de conejito rosa. Cuesta un bastón de caramelo.',
+        'La Guitarra de caramelo: 20 bastones de caramelo, y cualquier saltarín puede tocarla.',
         'La granja está cubierta de nieve, y de vez en cuando nieva con más fuerza.',
       ],
     },
@@ -38,6 +40,7 @@ export const UPDATES = [
         '收集拐杖糖，可以换圣诞老人、彗星、圣诞树、冰雪池塘和圣诞老人的小屋。',
         '溜冰场能容纳六位。跳上冰面，再点一下就能旋转跳。',
         '超棒船长有一套粉色兔子装，只要一根拐杖糖。',
+        '拐杖糖吉他：20 根拐杖糖，每个跳跳都能弹。',
         '农场铺满了雪，时不时还会下得更大。',
       ],
     },

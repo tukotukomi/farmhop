@@ -28,7 +28,7 @@ try {
   if (!pid) sessionStorage.setItem('fhPid', pid = crypto.randomUUID().replace(/-/g, ''));
 } catch { pid = crypto.randomUUID().replace(/-/g, ''); }
 
-const me = { hero: null, pad: '#ff7fb8', oct: 0, sus: 0.35, drums: false, hasDrums: false, view: 'farm', score: 0, alive: true, back: 0 };
+const me = { hero: null, pad: '#ff7fb8', oct: 0, sus: 0.35, drums: false, hasDrums: false, cane: false, hasCane: false, view: 'farm', score: 0, alive: true, back: 0 };
 let ws = null, retry = 0, ended = false, pingTimer = null;
 
 $('pickTitle').textContent = t('remote.pick');
@@ -162,13 +162,15 @@ function handle(msg) {
     me.pad = msg.pad;
     me.hasDrums = !!msg.drums;
     if (!me.hasDrums) me.drums = false;
+    me.hasCane = !!msg.cane;
+    if (!me.hasCane) me.cane = false;
     document.documentElement.style.setProperty('--c', me.pad);
     $('whoName').textContent = heroName(me.hero);
-    $('instBtn').hidden = !me.hasDrums;
+    $('instBtn').hidden = insts().length < 2;
     send({ t: 'oct', v: me.oct });
     send({ t: 'sus', v: me.sus });
-    send({ t: 'mode', drums: me.drums });
-    setMode(me.drums);
+    setInst(inst());
+    send({ t: 'mode', drums: me.drums, cane: me.cane });
     me.alive = true;
     $('dot').style.background = msg.mark || '';
     document.documentElement.style.setProperty('--mark', msg.mark || 'transparent');
@@ -306,15 +308,22 @@ function setSus(v, now) {
 sus.addEventListener('input', () => setSus(sus.value / 100));
 sus.addEventListener('change', () => setSus(sus.value / 100, true));
 setSus(me.sus);
-function setMode(on) {
-  me.drums = on && me.hasDrums;
+// What the pads play: the hopper's own sound, the Candy Cane Guitar or the drums (whichever the
+// farm has). The button shows the next one round.
+const insts = () => ['hopper', ...(me.hasCane ? ['cane'] : []), ...(me.hasDrums ? ['drums'] : [])];
+const inst = () => (me.drums ? 'drums' : me.cane ? 'cane' : 'hopper');
+const nextInst = () => insts()[(insts().indexOf(inst()) + 1) % insts().length];
+function setInst(on) {
+  me.drums = on === 'drums' && me.hasDrums;
+  me.cane = on === 'cane' && me.hasCane;
   $('deck').classList.toggle('drumMode', me.drums);
   pads.hidden = me.drums;
   drums.hidden = !me.drums;
-  $('instBtn').textContent = me.drums ? '♪' : '🥁';
-  $('instBtn').setAttribute('aria-label', me.drums ? t('aria.instHopper', { name: heroName(me.hero || 'betty') }) : t('aria.instDrums'));
+  const nx = nextInst();
+  $('instBtn').textContent = { hopper: '♪', cane: '🎸', drums: '🥁' }[nx];
+  $('instBtn').setAttribute('aria-label', nx === 'drums' ? t('aria.instDrums') : nx === 'cane' ? t('aria.instCane') : t('aria.instHopper', { name: heroName(me.hero || 'betty') }));
 }
-$('instBtn').addEventListener('click', () => { setMode(!me.drums); send({ t: 'mode', drums: me.drums }); });
+$('instBtn').addEventListener('click', () => { setInst(nextInst()); send({ t: 'mode', drums: me.drums, cane: me.cane }); });
 
 // ---------- the hop pad ----------
 $('dashBtn').setAttribute('aria-label', t('aria.dash'));

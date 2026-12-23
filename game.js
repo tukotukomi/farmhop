@@ -46,7 +46,7 @@ const heroName = id => t('heroes.' + id);
 // before anything reads a setting, wait for the host to send it (guest.js). The
 // farm's settings then come from the host and are only kept in memory, so this
 // device's own farm is never touched.
-const FARM_KEYS = ['bl-owned', 'bl-decor', 'bl-layout', 'bl-pond', 'bl-bunk', 'bl-stage', 'bl-sushibar', 'bl-porch', 'bl-dance', 'bl-coins', 'bl-top', 'bl-dnb', 'bl-song', 'bl-land', 'bl-wide', 'bl-ne', 'bl-nw', 'bl-key', 'bl-scale', 'bl-pumpkins', 'bl-canes', 'bl-wear', 'bl-organ', 'bl-pond-skins', 'bl-pond-skin'];
+const FARM_KEYS = ['bl-owned', 'bl-decor', 'bl-layout', 'bl-pond', 'bl-bunk', 'bl-stage', 'bl-sushibar', 'bl-porch', 'bl-dance', 'bl-coins', 'bl-top', 'bl-dnb', 'bl-song', 'bl-land', 'bl-wide', 'bl-ne', 'bl-nw', 'bl-key', 'bl-scale', 'bl-pumpkins', 'bl-canes', 'bl-wear', 'bl-cane-guitar', 'bl-organ', 'bl-pond-skins', 'bl-pond-skin'];
 const joinArgs = new URLSearchParams(location.hash.slice(1));
 const GUEST = /^[A-Za-z0-9_-]{22,64}$/.test(joinArgs.get('join') || '') ? joinArgs.get('join') : null;
 // A signed-in guest has a farm of their own to go back to.
@@ -2202,6 +2202,14 @@ const sfx = (() => {
       id = selfOf(id);
       const t = ctx.currentTime + Math.max(0, delay);
       if (id === 'organ') { pipes(n, t, 0.03, 0.45); return; }   // the Spooky Organ, tapped
+      if (id === 'cane') {                                      // the Candy Cane Guitar: a bright upstroke, the note and its octave, with bells ringing off it
+        guitar(n, t, 0.6, 0.085);
+        guitar(n * 2, t + 0.022, 0.5, 0.07);
+        chime(n * 2, t + 0.01, 0.6, 0.045);
+        chime(n * 4, t + 0.05, 0.4, 0.026);
+        jingle(t + 0.01, 0.055);
+        return;
+      }
       if (id === 'axolotl') {                                   // a watery bloop, and a little bubble after
         sweep('sine', n * 0.94, n * 1.06, t, 0.13, 0.17);
         sweep('triangle', n * 4, n * 4, t, 0.1, 0.02);
@@ -2267,7 +2275,7 @@ const sfx = (() => {
       if (id === 'organ') return ctx && !muted ? pipes(n, ctx.currentTime + Math.max(0, delay), 0.03, len) : null;   // an organ holds for as long as the key does
       if (!ctx || muted || amt <= 0) return null;
       const t = ctx.currentTime + Math.max(0, delay), o = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), g = ctx.createGain();
-      const V = { santa: ['triangle', 0.5, 4], rudolph: ['sine', 2, 5], pumpking: ['sine', 1, 4], captain: ['triangle', 1, 0], betty: ['pulse', 1, 0], axolotl: ['sine', 1, 5], catstar: ['triangle', 1, 6.5], leafwish: ['triangle', 2, 0], tuko: ['sawtooth', 2, 0], siracha: ['sawtooth', 1, 0], ribbit: ['triangle', 0.5, 14], moonbun: ['sine', 2, 4], spider: ['sine', 2, 9], lyla: ['triangle', 0.5, 0], carla: ['sine', 2, 3] }[selfOf(id)] || ['triangle', 1, 0];
+      const V = { cane: ['triangle', 2, 5.5], santa: ['triangle', 0.5, 4], rudolph: ['sine', 2, 5], pumpking: ['sine', 1, 4], captain: ['triangle', 1, 0], betty: ['pulse', 1, 0], axolotl: ['sine', 1, 5], catstar: ['triangle', 1, 6.5], leafwish: ['triangle', 2, 0], tuko: ['sawtooth', 2, 0], siracha: ['sawtooth', 1, 0], ribbit: ['triangle', 0.5, 14], moonbun: ['sine', 2, 4], spider: ['sine', 2, 9], lyla: ['triangle', 0.5, 0], carla: ['sine', 2, 3] }[selfOf(id)] || ['triangle', 1, 0];
       const [wave, oct, wob] = V;
       if (wave === 'pulse') o.setPeriodicWave(pulseWave()); else o.type = wave;
       o.frequency.value = n * oct;   // octaves of the pad's note, so it stays in key
@@ -10125,6 +10133,7 @@ const SEASON_OFFERS = {
   },
   winter: {
     bunny: { ...heroOffer('bunnycap', 1, () => owned.has('captain') ? null : t('winter.needCaptain')), said: 'winter.bunnyHave' },
+    guitar: { price: () => 20, bg: '#ffe3e6', img: () => CANE_ICON, name: () => t('winter.guitar'), have: () => caneOwned(), said: 'winter.guitarHave', buy: () => buyCaneGuitar() },
     rudolph: heroOffer('rudolph', 50),
     xmastree: pieceOffer('xmastree', 100, '#d9f2de'),
     ice: { price: () => 200, bg: '#d6f3ff', img: () => ICE_ICON, name: () => t('pondSkin.ice'), have: () => pondSkins().includes('ice'), said: 'winter.iceHave', buy: () => buySkin('ice', 'winter.iceDone') },
@@ -10141,6 +10150,7 @@ if (WINTER) {   // the event's button and counter wear a Candy Cane
   document.querySelector('#event .eventCount svg').outerHTML = CANE;
 }
 $('event').classList.add(SEASON.id);
+$('eventBtn').classList.add(SEASON.id);
 for (const el of document.querySelectorAll('[data-i18n="event.title"]')) el.dataset.i18n = SEASON.str + '.title';
 $('eventBtn').dataset.i18nAria = SEASON.str + '.title';
 $('eventOffers').replaceChildren(...Object.entries(OFFERS).map(([id, o]) => {
@@ -10267,6 +10277,13 @@ function buySkin(id, say) {
   sfx.upgrade();
   setPondSkin(id);   // straight in
   return t(say);
+}
+function buyCaneGuitar() {
+  sfx.ensure();
+  store.set('bl-cane-guitar', true);
+  sfx.upgrade();
+  [0, 2, 4, 7, 4, 7].forEach((n, i) => sfx.voice('cane', scaleHz(n), true, 0.25 + i * 0.13));   // a cheerful little run on it
+  return t(farm.stageBuilt ? 'winter.guitarDone' : 'winter.guitarStage');
 }
 function buyOrgan() {
   sfx.ensure();
@@ -10468,26 +10485,30 @@ function playDrum(d) {
 // Flip between the hopper's own sounds and the drum kit (once the kit is bought).
 // What the pads play: your hopper's sounds, the Spooky Organ (once it's yours) or the drum kit.
 // The instrument button shows the next one round.
-const ORGAN_PAD = '#9b6be0';
+const ORGAN_PAD = '#9b6be0', CANE_PAD = '#ff6b78';
+const caneOwned = () => store.get('bl-cane-guitar', false);   // Winter Wonderland's Candy Cane Guitar: anyone on stage can play it
+const CANE_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="rotate(38 32 32)"><g fill="none" stroke-linecap="round"><path d="M32 36V9a5 5 0 0 1 10 0v1" stroke="#3a2442" stroke-width="9"/><path d="M32 36V9a5 5 0 0 1 10 0v1" stroke="#fff" stroke-width="5.4"/><path d="M32 36V9a5 5 0 0 1 10 0v1" stroke="#e0323f" stroke-width="5.4" stroke-linecap="butt" stroke-dasharray="4 4"/></g><g stroke="#3a2442" stroke-width="2"><circle cx="32" cy="35" r="9.5" fill="#fff"/><circle cx="32" cy="49" r="13" fill="#fff"/></g><g fill="#e0323f"><path d="M32 49q-3-8 2-12 5 1 6 4-6 1-8 8zM32 49q6-6 11.600-4 2 5-.6 8-4-5-11-4zM32 49q8 2 9 8-4 4-8 4 2-6-1-12zM32 49q2 8-3 12-5-1-7.500-4 7-2 10.500-8zM32 49q-7 5-12 3-1-5 1-8 4 5 11 5zM32 49q-7-3-8-8 3-4 7-4-2 6 1 12z"/></g><path d="M32 43.500l1.900 3.700 4.100.6-3 2.900.7 4.100-3.700-1.900-3.700 1.900.7-4.100-3-2.900 4.100-.6z" fill="#ffd23f" stroke="#3a2442" stroke-width="1.300"/><path d="M32 30q-7-5-8 0t8 1q7-6 8-1t-8 0z" fill="#2f9a4a" stroke="#3a2442" stroke-width="1.300"/></g></svg>');
 const ORGAN_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g stroke="#3a2442" stroke-width="2" stroke-linejoin="round"><path d="M10 30V14a3 3 0 0 1 6 0v16zM18 30V8a3 3 0 0 1 6 0v22zM26 30V4a3 3 0 0 1 6 0v26zM34 30V4a3 3 0 0 1 6 0v26zM42 30V8a3 3 0 0 1 6 0v22zM50 30V14a3 3 0 0 1 6 0v16z" fill="#e8c45c"/><path d="M11 22h4M19 18h4M27 15h4M35 15h4M43 18h4M51 22h4" stroke-width="1.6"/><rect x="6" y="30" width="52" height="26" rx="4" fill="#4a2a5a"/><rect x="10" y="38" width="44" height="10" rx="2" fill="#fff8ec"/><path d="M17 38v6M24 38v6M31 38v6M38 38v6M45 38v6" stroke-width="2.8"/><circle cx="14" cy="34" r="1.6" fill="#ff6b6b"/><circle cx="50" cy="34" r="1.6" fill="#6bd864"/></g></svg>');
-const jamModes = () => ['hopper', ...(organOwned() ? ['organ'] : []), ...(ownedDecor.has('drums') ? ['drums'] : [])];
-const jamMode = () => (jam.drums ? 'drums' : jam.organ ? 'organ' : 'hopper');
+const jamModes = () => ['hopper', ...(caneOwned() ? ['cane'] : []), ...(organOwned() ? ['organ'] : []), ...(ownedDecor.has('drums') ? ['drums'] : [])];
+const jamMode = () => (jam.drums ? 'drums' : jam.organ ? 'organ' : jam.cane ? 'cane' : 'hopper');
+const jamPad = () => (jam.organ ? ORGAN_PAD : jam.cane ? CANE_PAD : hero().pad);   // the pads (and the notes off them) take the colour of what's being played
 const nextInst = () => { const m = jamModes(); return m[(m.indexOf(jamMode()) + 1) % m.length]; };
 function setInst(mode) {
   jam.organ = mode === 'organ' && organOwned();
+  jam.cane = mode === 'cane' && caneOwned();
   setDrums(mode === 'drums');
 }
 function setDrums(on) {
   jam.drums = !!on && ownedDecor.has('drums');   // a strict true/false: toggle() with undefined would flip the class instead
-  if (jam.drums) jam.organ = false;
+  if (jam.drums) jam.organ = jam.cane = false;
   letGoAll();
   $('jam').classList.toggle('drums', jam.drums);
-  showInstrument(jam.banjo, !jam.drums && !jam.organ);   // the banjo goes down while you drum, or play the organ
-  jamPads.style.setProperty('--c', jam.organ ? ORGAN_PAD : hero().pad);
+  showInstrument(jam.banjo, !jam.drums && !jam.organ, jam.cane);   // the banjo goes down while you drum, or play the organ
+  jamPads.style.setProperty('--c', jamPad());
   const nx = nextInst();
-  $('instBtn').setAttribute('aria-label', nx === 'drums' ? t('aria.instDrums') : nx === 'organ' ? t('aria.instOrgan') : t('aria.instHopper', { name: heroName(heroId) }));
-  $('instFace').src = nx === 'drums' ? shots.decor[DECOR.indexOf('drums')] : nx === 'organ' ? ORGAN_ICON : shots.cards[HEROES.indexOf(hero())];
-  if (GUEST) guestNet.send({ t: 'mode', drums: jam.drums });
+  $('instBtn').setAttribute('aria-label', nx === 'drums' ? t('aria.instDrums') : nx === 'organ' ? t('aria.instOrgan') : nx === 'cane' ? t('aria.instCane') : t('aria.instHopper', { name: heroName(heroId) }));
+  $('instFace').src = nx === 'drums' ? shots.decor[DECOR.indexOf('drums')] : nx === 'organ' ? ORGAN_ICON : nx === 'cane' ? CANE_ICON : shots.cards[HEROES.indexOf(hero())];
+  if (GUEST) guestNet.send({ t: 'mode', drums: jam.drums, cane: !!jam.cane });
   else tellBand();
 }
 $('instBtn').addEventListener('click', () => { sfx.ensure(); setInst(nextInst()); });
@@ -10496,7 +10517,7 @@ const noteFreq = (oct, row, col) => scaleHz(col) * 2 ** (oct + 1 - row);
 const padFreq = (row, col) => noteFreq(jam.oct, row, col);
 function playPad(row, col, by) {
   sfx.ensure();
-  const h = hero(), id = jam.organ ? 'organ' : h.id;   // your hopper's own sound, or the Spooky Organ
+  const h = hero(), id = jam.organ ? 'organ' : jam.cane ? 'cane' : h.id;   // your hopper's own sound, the Candy Cane Guitar or the Spooky Organ
   if (!(jam.organ && by)) sfx.voice(id, padFreq(row, col), true);
   if (by) {   // held: the sustain tone rings until it's let go
     letGo(by);
@@ -10515,7 +10536,7 @@ function playPad(row, col, by) {
   const note = document.createElement('span');   // and a note floats up off the stage
   note.className = 'jamNote';
   note.textContent = pick(['♪', '♫', '♩', '♬']);
-  note.style.color = jam.organ ? ORGAN_PAD : h.pad;
+  note.style.color = jamPad();
   note.style.left = (12 + Math.random() * 76) + '%';
   $('jamNotes').append(note);
   setTimeout(() => note.remove(), 1400);
@@ -10588,7 +10609,7 @@ function markJamHints() {
     p.querySelector('.k').textContent = m === 'keys' ? DRUM_KEYS[d].slice(3) : m === 'pad' ? BTN_LABELS[DRUM_BTNS[d]] : '';
   });
 }
-// A banjo: round drum with a cream head, a long neck, four strings.// A banjo: round drum with a cream head, a long neck, four strings.
+// A banjo: round drum with a cream head, a long neck, four strings.
 function banjoMesh() {
   const v = new VB(0.8), WOOD = 0x9c6b3c;
   v.cyl(0.14, 0.14, 0.05, 0, 0, 0, 0xfff4e0, Math.PI / 2, 0, 0);
@@ -10617,10 +10638,20 @@ function holdInstrument(m) {
   m.inner.add(inst);
   return inst;
 }
-function showInstrument(inst, on) {   // in hand, or put down (a guitar goes back over the shoulder) while they drum
+// In hand, or put down (a guitar goes back over the shoulder) while they drum. cane: it's the
+// Candy Cane Guitar they've picked up instead (made the first time they do).
+function showInstrument(inst, on, cane = false) {
   if (!inst) return;
-  inst.visible = on;
-  if (inst.userData.back) inst.userData.back.visible = !on;
+  const U = inst.userData;
+  inst.visible = on && !cane;
+  if (U.back) U.back.visible = !inst.visible;
+  if (cane && !U.cane && inst.parent) {
+    U.cane = winter.buildCaneGuitar();
+    U.cane.position.set(-0.04, 0.35, -0.275);
+    U.cane.rotation.set(0, Math.PI, 0.85);
+    inst.parent.add(U.cane);
+  }
+  if (U.cane) U.cane.visible = on && cane;
 }
 function openJam() {
   if (game.state !== 'farm' || !farm.stageBuilt) return;
@@ -10645,7 +10676,7 @@ function openJam() {
   jam.scene.visible = true;
   document.body.classList.add('jamming');
   jam.row = 1;
-  jamPads.style.setProperty('--c', jam.organ ? ORGAN_PAD : hero().pad);   // the pads take your hopper's colour (or the organ's)
+  jamPads.style.setProperty('--c', jamPad());   // the pads take your hopper's colour (or the organ's)
   $('jam').classList.add('show');
   game.picking = true;
   setOctave(0);
@@ -11054,7 +11085,13 @@ function onPlayer(slot, m, direct = false) {
   const others = pl.guest ? slot : undefined, k = 'p' + slot;
   if (m.t === 'oct') pl.oct = clamp(+m.v || 0, -1, 1);
   else if (m.t === 'sus') pl.sus = clamp(+m.v || 0, 0, 1);
-  else if (m.t === 'mode') { pl.drums = !!m.drums && ownedDecor.has('drums'); showInstrument(pl.banjo, !pl.drums); tellBand(); }
+  else if (m.t === 'mode') {
+    pl.drums = !!m.drums && ownedDecor.has('drums');
+    pl.cane = !pl.drums && !!m.cane && caneOwned();
+    showInstrument(pl.banjo, !pl.drums, pl.cane);
+    tellBand();
+    syncStage();
+  }
   else if (m.t === 'stage') {
     if (pl.guest) pl.stage = !!m.on;
     if (!pl.stage) for (const key of [...jam.held.keys()]) if (key.startsWith('r' + slot + '-')) letGo(key);
@@ -11068,14 +11105,14 @@ function onPlayer(slot, m, direct = false) {
     if (!m.on) { letGo(key); toGuests({ t: 'jn', k, by: key, on: false }, others); return; }
     if (!pl.guest) questAdd('jam');
     sfx.ensure();
-    const f = noteFreq(pl.oct, r, c), id = m.id === 'organ' || anyHero(m.id) ? m.id : pl.hero;   // the voice they're playing: their hopper's, or the Spooky Organ's
+    const f = noteFreq(pl.oct, r, c), id = m.id === 'organ' || m.id === 'cane' || anyHero(m.id) ? m.id : pl.cane ? 'cane' : pl.hero;   // the voice they're playing: their hopper's, or an instrument's
     if (id !== 'organ') sfx.voice(id, f, true);
     letGo(key);
     const release = sfx.hold(id, f, pl.sus);
     if (release) jam.held.set(key, release);
     pl.kick = 1;
     stageKick(k);
-    floatNote(HEROES.find(h => h.id === pl.hero).pad, pl.m?.group.position.x);
+    floatNote(id === 'cane' ? CANE_PAD : HEROES.find(h => h.id === pl.hero).pad, pl.m?.group.position.x);
     toGuests({ t: 'jn', k, by: key, hero: id, f, sus: pl.sus, on: true, hold: true }, others);
   } else if (m.t === 'drum') {
     const d = clamp(m.d | 0, 0, 7);
@@ -11208,8 +11245,8 @@ function guestRoadDt(dt) {
 // note-off) and jd (a drum).
 function tellBand() {
   if (GUEST) return;
-  const list = [...(jam.open ? [{ k: 'h', n: 0, hero: heroId, drums: jam.drums }] : []),
-    ...bandOf().map(([slot, p]) => ({ k: 'p' + slot, n: slot, hero: p.hero, drums: !!p.drums }))];
+  const list = [...(jam.open ? [{ k: 'h', n: 0, hero: heroId, drums: jam.drums, cane: !!jam.cane }] : []),
+    ...bandOf().map(([slot, p]) => ({ k: 'p' + slot, n: slot, hero: p.hero, drums: !!p.drums, cane: !!p.cane }))];
   for (const [slot] of guests()) partySend(slot, { t: 'band', list: list.filter(b => b.k !== 'p' + slot) });
 }
 // How long a sound takes to reach this player's ears: the delay the browser reports, plus
@@ -11226,7 +11263,8 @@ function applyBand(list) {   // guest: the rest of the band, as the host lists i
   for (const b of list) {
     const pl = jam.band.get(b.k) || { hero: b.hero, n: b.n, kick: 0, m: null, banjo: null };
     pl.drums = !!b.drums;
-    showInstrument(pl.banjo, !pl.drums);
+    pl.cane = !!b.cane;
+    showInstrument(pl.banjo, !pl.drums, pl.cane);
     jam.band.set(b.k, pl);
   }
   layoutStage();
@@ -11244,7 +11282,7 @@ function bandNote(m) {   // guest: someone else's note
   if (m.hold) { const release = sfx.hold(m.hero, f, clamp(+m.sus || 0, 0, 1)); if (release) jam.held.set(id, release); }
   const pl = jam.band.get(m.k);
   if (pl) pl.kick = 1;
-  floatNote(HEROES.find(h => h.id === m.hero)?.pad || '#fff', pl?.m?.group.position.x);
+  floatNote(m.hero === 'cane' ? CANE_PAD : HEROES.find(h => h.id === m.hero)?.pad || '#fff', pl?.m?.group.position.x);
 }
 function bandDrum(m) {
   const d = clamp(m.d | 0, 0, 7), pl = jam.band.get(m.k);
@@ -11332,6 +11370,7 @@ function pollLocalPads(list) {
     if (jam.open) {   // the six buttons play the row the d-pad picked; left/right shift the octave
       if (dir === 'up' || dir === 'down') pl.row = clamp((pl.row ?? 1) + (dir === 'down' ? 1 : -1), 0, JAM_ROWS - 1);
       if (dir === 'left' || dir === 'right') send({ t: 'oct', v: clamp(pl.oct + (dir === 'right' ? 1 : -1), -1, 1) });
+      if (pressed(8) && caneOwned()) send({ t: 'mode', cane: !pl.cane });   // Select: the Candy Cane Guitar, or back to their own
       padBtns().forEach((b, col) => {
         if (pressed(b)) { st[b] = pl.row ?? 1; send({ t: 'note', r: st[b], c: col, on: true }); }
         if (released(b)) send({ t: 'note', r: st[b] ?? 1, c: col, on: false });
@@ -11381,7 +11420,7 @@ function assign(slot, hero) {
   party.players.set(slot, pl);
   if (!pl.guest) questAdd('visit');   // they came over in person: same screen, or a phone
   if (old?.road) dropFromRoad(old);
-  partySend(slot, { t: 'joined', hero, pad: HEROES.find(h => h.id === hero).pad, drums: ownedDecor.has('drums'), mark: MARK_CSS[pl.col] });
+  partySend(slot, { t: 'joined', hero, pad: HEROES.find(h => h.id === hero).pad, drums: ownedDecor.has('drums'), cane: caneOwned(), mark: MARK_CSS[pl.col] });
   partySend(slot, { t: 'view', v: currentView(), score: game.score });
   if (game.where === 'road' && (game.state === 'title' || game.state === 'play')) addToRoad(slot, pl);
   lobbyAll();
@@ -11394,7 +11433,7 @@ function assign(slot, hero) {
 function addPlayerModel(pl) {
   pl.m = HEROES.find(h => h.id === pl.hero).build();
   pl.banjo = holdInstrument(pl.m);
-  showInstrument(pl.banjo, !pl.drums);
+  showInstrument(pl.banjo, !pl.drums, pl.cane);
   jam.scene.add(pl.m.group);
 }
 function dropPlayer(slot) {
@@ -11443,6 +11482,7 @@ function syncStage() {
   for (const w of farm.walkers) if (w.band && !crew.includes(w)) {
     const [x, z] = stageAt(w.band.lx * 0.5, 1.7);
     showInstrument(w.banjo, false);
+    w.banjo.userData.cane?.removeFromParent();
     w.m.inner.remove(w.banjo);
     w.m.group.scale.setScalar(1);
     w.band = w.show = w.banjo = null;
@@ -11451,11 +11491,13 @@ function syncStage() {
   }
   crew.forEach((w, i) => {
     const [lx, lz] = at[i], [x, z] = stageAt(lx, lz), was = w.band;
+    if (w.banjo) showInstrument(w.banjo, true, withCane(w));
     if (was?.lx === lx && was?.lz === lz) { w.m.group.scale.setScalar(size); return; }
     if (!was) {
       if (w.sit) standUp(w);
       w.goal = w.queued = null;
       w.banjo = holdInstrument(w.m);
+      showInstrument(w.banjo, true, withCane(w));
       w.show = { role: 'perform', lx, lz, st: 'on', beat: -1, ph: 0, x, z };
     }
     w.band = { lx, lz };
@@ -11463,6 +11505,11 @@ function syncStage() {
     w.m.group.scale.setScalar(size);
     landLeap(w, x, z, 0.35, stageY());
   });
+}
+function withCane(w) {   // is this one up on the stage playing the Candy Cane Guitar?
+  if (w.key === myKey()) return !!jam.cane;
+  if (!GUEST) return !!party.players.get(+w.key.slice(1))?.cane;
+  return !!jam.band.get(w.isHost ? 'h' : w.key)?.cane;
 }
 function stageKick(key) {   // a note from someone up on the stage: on the farm, their hopper gives a little jump
   if (jam.open) return;
@@ -12690,4 +12737,4 @@ if (guestNet) {
   placeFarmHero();
   setHint();
 }
-if (new URLSearchParams(location.search).has('debug')) window.__hop = { goSkate, endSkate, spinJump, rink, SEASON, winter, openEvent, askOffer, sayYes, plantSpooky, pickHero, lounge, showLoungeCard, party, peers, die, respawn, laneAt, P, game, lanes, move, step, pollPad, get camera() { return camera; }, farm, sfx, renderer, scene, watchFrames, autoQ, jam, fishers, FISH, songRhythm, goFish, landFish, rollFish, goSwing, standUp, walkerOf, swingCam, farmCam, offBeat, stageShow: show, shots, myKey, get music() { return music; }, get snow() { return snow; }, flurry, farmTime(k) { farmTimeAt = k; }, farmLight, lamps, get tapHelp() { return tap; }, keyNow, pentHz, songKey, buyKey, setShopTab, setKeyScale, noteFreq, spooky, startSpooky, endSpooky, goRoad, lanes, spawnMover, settleEvent, addPumpkin, bonePad, buildPumpking, openJam, closeJam, layoutStage, syncTune, tuneSync, earLag, heardBeat, startDay, syncStage, showCount, stageCrew, onPlayer, assign, nearUse, pollPad, addPiece, trackPlayers, farmPlayers, buyPorch, shopPorch, openRewards, goDance, endGroove, leaveCloseUp, mastered, caughtOn, openMastery, refreshMastery, setDance, placeSquare, fishBook: () => fishBook, setBook: b => { fishBook = b; store.set(FISH_KEY, b); }, questAdd, questsToday, openQuests, rowDice, flipLane, startReel, reelGame, reelBeats, showCatch, sushi, dash, mealOf, feedSushi, openSushi, closeSushi, cookSushi, eatSushi, buySushi, startSushi, SUSHI, dropFlower, get pumpkins() { return pumpkins; }, get counting() { return counting; } };
+if (new URLSearchParams(location.search).has('debug')) window.__hop = { setInst, playPad, letGoAll, jamModes, jamMode, goSkate, endSkate, spinJump, rink, SEASON, winter, openEvent, askOffer, sayYes, plantSpooky, pickHero, lounge, showLoungeCard, party, peers, die, respawn, laneAt, P, game, lanes, move, step, pollPad, get camera() { return camera; }, farm, sfx, renderer, scene, watchFrames, autoQ, jam, fishers, FISH, songRhythm, goFish, landFish, rollFish, goSwing, standUp, walkerOf, swingCam, farmCam, offBeat, stageShow: show, shots, myKey, get music() { return music; }, get snow() { return snow; }, flurry, farmTime(k) { farmTimeAt = k; }, farmLight, lamps, get tapHelp() { return tap; }, keyNow, pentHz, songKey, buyKey, setShopTab, setKeyScale, noteFreq, spooky, startSpooky, endSpooky, goRoad, lanes, spawnMover, settleEvent, addPumpkin, bonePad, buildPumpking, openJam, closeJam, layoutStage, syncTune, tuneSync, earLag, heardBeat, startDay, syncStage, showCount, stageCrew, onPlayer, assign, nearUse, pollPad, addPiece, trackPlayers, farmPlayers, buyPorch, shopPorch, openRewards, goDance, endGroove, leaveCloseUp, mastered, caughtOn, openMastery, refreshMastery, setDance, placeSquare, fishBook: () => fishBook, setBook: b => { fishBook = b; store.set(FISH_KEY, b); }, questAdd, questsToday, openQuests, rowDice, flipLane, startReel, reelGame, reelBeats, showCatch, sushi, dash, mealOf, feedSushi, openSushi, closeSushi, cookSushi, eatSushi, buySushi, startSushi, SUSHI, dropFlower, get pumpkins() { return pumpkins; }, get counting() { return counting; } };

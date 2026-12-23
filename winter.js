@@ -51,8 +51,8 @@ export function createWinter(k) {
     return v.geometry();
   }
   // A candy cane: short bands of red and white up the stick and round the crook.
-  function caneInto(v, x, y, z, s = 1, tilt = 0) {
-    const r = 0.036 * s, band = 0.072 * s, R = 0.085 * s, H = 5;
+  function caneInto(v, x, y, z, s = 1, tilt = 0, H = 5) {   // H: how many bands tall the stick is
+    const r = 0.036 * s, band = 0.072 * s, R = 0.085 * s;
     const put = (px, py, a, i) => {
       const c = Math.cos(tilt), n = Math.sin(tilt);
       v.cyl(r, r, band * 1.04, x + px * c - py * n, y + px * n + py * c, z, i % 2 ? 0xffffff : RED, 0, 0, a + tilt);
@@ -430,6 +430,27 @@ export function createWinter(k) {
     return k.finishHero(group, inner, wob);
   }
 
+  // The Candy Cane Guitar: a peppermint swirl for a body, a candy cane for a neck, gold strings
+  // and a green bow. Like the other guitar, the front faces +z and the neck points up.
+  function buildCaneGuitar() {
+    const v = new VB(0.8), W = 0xffffff;
+    for (const [y, r, n] of [[0, 0.18, 6], [0.2, 0.125, 5]]) {   // two peppermints, one above the other
+      v.ball(r, r, 0.055, 0, y, 0, W);
+      v.torus(r * 0.97, 0.018, Math.PI * 2, 0, y, 0, RED);
+      for (let i = 0; i < n; i++) {   // the swirl: curved red petals round the middle
+        const a = i / n * Math.PI * 2;
+        for (const f of [-1, 1]) for (const [q, off, len] of [[0.42, 0, 0.3], [0.72, 0.28, 0.3]]) v.ball(r * 0.16, r * len, 0.012, Math.cos(a + off) * r * q, y + Math.sin(a + off) * r * q, f * (0.05 - q * q * 0.022), RED, 0, 0, a + off - Math.PI / 2 + 0.55);
+      }
+    }
+    starInto(v, 0.36, 0, 0.09, 0.062);                                        // a gold star where the sound hole would be
+    caneInto(v, 0, 0.24, 0.005, 0.95, 0, 7);                                  // the neck
+    v.rbox(0.09, 0.028, 0.025, 0, -0.085, 0.06, PINE, 0.008);                 // the bridge
+    for (const x of [-0.015, -0.005, 0.005, 0.015]) v.cyl(0.0035, 0.0035, 0.36, x, 0.1, 0.066, GOLD);   // (over the body only: up the neck they would hide its stripes)
+    for (const s of [-1, 1]) v.ball(0.05, 0.03, 0.025, s * 0.045, 0.32, 0.045, PINE, 0, 0, s * 0.35);   // the bow
+    v.ball(0.022, 0.022, 0.022, 0, 0.32, 0.062, GOLD);
+    return v.mesh();
+  }
+
   // ---------- on the farm ----------
   // A string of fairy lights along pts ([x, y, z]...), sagging between them. glow: how big a halo every third one gets after dark.
   function fairyLights(g, pts, { per = 4, sag = 0.08, size = 0.045, glow = 0.42, wire = 0x2f5a3a } = {}) {
@@ -688,5 +709,5 @@ export function createWinter(k) {
     c.fillText(P.tap, w / 2, h - 24);
   }
 
-  return { snowflakeGeo, caneGeo, floeGeo, buildTraffic, trafficKind, presentInto, buildSanta, buildComet, buildBunnyCaptain, buildXmasTree, buildCabin, buildRink, RINK, dressIcePond, bulbGeos, drawPoster };
+  return { buildCaneGuitar, snowflakeGeo, caneGeo, floeGeo, buildTraffic, trafficKind, presentInto, buildSanta, buildComet, buildBunnyCaptain, buildXmasTree, buildCabin, buildRink, RINK, dressIcePond, bulbGeos, drawPoster };
 }
