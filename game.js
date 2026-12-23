@@ -1301,7 +1301,7 @@ const HEROES = [
   { id: 'pumpking', name: 'Pumpking', build: buildPumpking, bg: '#ffd9b0', pad: '#ff8a1a', event: true },   // the Pumpkin Harvest's: traded for pumpkins, not invited
   // Winter Wonderland's, traded for Candy Canes
   { id: 'santa', name: 'Santa Claus', build: () => winter.buildSanta(), bg: '#ffd9d6', pad: '#e0323f', event: true },
-  { id: 'rudolph', name: 'Rudolph', build: () => winter.buildRudolph(), bg: '#f3e2cc', pad: '#c98a4e', event: true },
+  { id: 'rudolph', name: 'Roger', build: () => winter.buildRudolph(), bg: '#f3e2cc', pad: '#c98a4e', event: true },
   { id: 'bunnycap', name: 'Bunny Captain', build: () => winter.buildBunnyCaptain(), bg: '#ffe0f0', pad: '#ff9ecb', event: true, outfitOf: 'captain' },
 ];
 // An outfit is a hopper's other self: its own card and looks, the same voice. Whichever of
@@ -2247,7 +2247,7 @@ const sfx = (() => {
         woof(n / 2, t, 0.24, 0.17);
         chime(n * 2, t, 0.7, 0.06);
         sweep('sine', n / 2, n / 2, t, 0.16, 0.08);
-      } else if (id === 'rudolph') {                            // Rudolph: his sleigh bell, jingling, and a little boop of the nose
+      } else if (id === 'rudolph') {                            // Roger: his sleigh bell, jingling, and a little boop of the nose
         chime(n * 2, t, 0.4, 0.07);
         jingle(t, 0.09);
         sweep('sine', n, n, t, 0.1, 0.1);

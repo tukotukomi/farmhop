@@ -324,7 +324,7 @@ export function createWinter(k) {
     return k.finishHero(group, inner, [k.wobble(inner, hat, 0, 1.02, 0.02, 1)]);
   }
   let noseMat = null;
-  function buildRudolph() {   // Rudolph: a young reindeer with a scarf, a bell, and that nose
+  function buildRudolph() {   // Roger: a young reindeer (id 'rudolph', his first name, in saves) with a scarf, a bell, and that nose
     const F = 0xb07a4c, F_D = 0x8a5a36, CREAM = 0xf3dfc2, A = 0xe2c79a, K = 0x2a2024, W = 0xffffff, SCARF = 0x2f9a5a;
     const group = new THREE.Group(), inner = new THREE.Group();
     group.add(inner);
