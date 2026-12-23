@@ -667,8 +667,41 @@ export function createMusic(ctx, out) {
     src.connect(g).connect(bus);
     src.start(at + late, late);   // it swells into the beat, so it starts a little before
   }
-  // On the snowy road itself (full) it swells: a drum on every beat with a brushed snare, a choir
-  // over the strings, and the tune doubled an octave up on tiny bells.
+  // A celesta: felt hammers on little steel bars over wooden boxes. A round, sweet note, with a
+  // glint two octaves up that's gone at once.
+  function celesta(midi, t, vol, dur = 0.85) {
+    for (const [k, v, d] of [[1, 1, 1], [2, 0.1, 0.5], [4, 0.2, 0.22]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = hz(midi) * k;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol * v, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur * d);
+      o.connect(g);
+      g.connect(bus); g.connect(verbIn);
+      o.start(t); o.stop(t + dur * d + 0.03);
+    }
+  }
+  // The celesta's part, only on the snowy road: it sweeps in on the first beat after the snowflake,
+  // rocks through the chord in eighths, and answers the tune in quick sixteenths wherever it holds
+  // a long note. In the bridge it ripples all the way through.
+  let celestaIn = 0;   // when it may make its entrance (once the snowflake's own flourish is over)
+  const CELESTA_ROCK = [0, 2, 1, 3, 0, 2, 1, 2], CELESTA_ANSWER = [0, 1, 2, 3, 4, 3, 2, 1], CELESTA_RIPPLE = [0, 1, 2, 3, 4, 3, 2, 1, 1, 2, 3, 4, 5, 4, 3, 2];
+  function playCelesta(t, s, i, chord, tune, bridge) {
+    const low = inRange(chord, 69, 88), high = inRange(chord, 79, 100), pick = (l, k) => l[Math.min(k, l.length - 1)];
+    if (celestaIn && t >= celestaIn && s % 4 === 0) {
+      celestaIn = 0;
+      inRange(chord, 69, 100).slice(0, 8).forEach((m, k) => celesta(m, t + k * STEP / 2, 0.03 + k * 0.004, 1.1));
+      return;
+    }
+    if (celestaIn) return;
+    if (i === 7 && s >= 8) { celesta(pick(inRange(chord, 69, 100), s - 8), t, 0.03 + (s - 8) * 0.003); return; }   // up into the next verse
+    if (bridge) { celesta(pick(low, CELESTA_RIPPLE[s]), t, s % 4 === 0 ? 0.042 : 0.028); return; }
+    const held = tune.find(([at, , len]) => len >= 4 && s >= at + 2 && s < at + len);
+    if (held) celesta(pick(high, CELESTA_ANSWER[(s - held[0] - 2) % 8]), t, 0.04);
+    else if (s % 2 === 0) celesta(pick(low, CELESTA_ROCK[s / 2]), t, 0.03);
+  }
+  // On the snowy road itself (full) it swells: a drum on every beat with a brushed snare, a bouncing
+  // bass, a choir over the strings, and the celesta.
   function playWinter(t, bar, s) {
     const full = haunted === 'winter';
     const sec = Math.floor(bar / 8), i = bar % 8, [prog, tune] = WINTER_FORM[sec], chord = prog[i].map(note), bridge = sec === 2;
@@ -683,6 +716,8 @@ export function createMusic(ctx, out) {
     if (full) {
       if (s % 4 === 0 && s) kick(t, 0.17, 0.16);
       if (s === 4 || s === 12) noise(t, 0.1, 0.045, 'bandpass', 2600);
+      if (s === 4 || s === 12) voice('triangle', root + 12, t, STEP * 2, 0.1);
+      playCelesta(t, s, i, chord, tune[i], bridge);
       if (s === 0) for (const m of inRange(chord, 62, 78).slice(0, 4)) voice('organ', m, t, STEP * 16.2, 0.011, { attack: 0.22, cutoff: 2600, vibrato: 11, to: [bus, verbIn] });
     }
     if (s === 0) { voice('triangle', root, t, STEP * 5, 0.2); kick(t, 0.2, 0.16); }
@@ -690,13 +725,13 @@ export function createMusic(ctx, out) {
     if (s === 14 && !bridge) voice('triangle', root + 12, t, STEP * 1.8, 0.09);
     if (s % 4 === 2 && !bridge) for (const m of inRange(chord, 59, 74).slice(0, 3)) voice('triangle', m, t, 0.16, 0.034, { attack: 0.002, cutoff: 3000, to: [bus, verbIn] });   // pizzicato
     if (s === 0) for (const m of inRange(chord, 54, 71)) for (const dt of [-7, 7]) voice('sawtooth', m, t, STEP * 16.5, bridge ? 0.0125 : 0.0075, { attack: 0.35, cutoff: bridge ? 2300 : 1700, detune: dt, vibrato: 5, to: [bus, verbIn] });   // the strings
-    if (bridge && s % 2 === 0) {   // a celesta runs up and down through the bridge
+    if (bridge && !full && s % 2 === 0) {   // little bells run up and down through the bridge
       const tones = inRange(chord, 74, 91), up = [0, 1, 2, 3, 4, 3, 2, 1][s / 2];
       bell(tones[up % tones.length], t, 0.5, 0.016);
     }
     if (i === 0 && s === 0) for (const m of [root + 24, root + 31]) bell(m, t, 3.2, 0.055, true);   // the tower's bells mark each verse
     if (bridge && s === 0) bell(root + 24, t, 2.6, 0.045, true);
-    if (i === 7 && s >= 8 && s % 2 === 0) bell(inRange(chord, 78, 98)[(s - 8) / 2] ?? chord[0] + 36, t, 0.8, 0.022);   // a run up into the next
+    if (i === 7 && !full && s >= 8 && s % 2 === 0) bell(inRange(chord, 78, 98)[(s - 8) / 2] ?? chord[0] + 36, t, 0.8, 0.022);   // a run up into the next
     for (const [at, m, len] of tune[i]) {
       if (at !== s) continue;
       const n = note(m), dur = Math.max(0.7, STEP * len * 1.7);
@@ -764,7 +799,11 @@ export function createMusic(ctx, out) {
     },
     // The season's arrangement takes over from the band at the next bar line: 'spooky' (the
     // organ) or 'winter' (sleigh bells and chimes); false for the farm's own song.
-    setHaunted(on) { haunted = on || false; shade(); },
+    setHaunted(on) {
+      if (on === 'winter' && haunted !== 'winter') celestaIn = ctx.currentTime + 0.9;
+      haunted = on || false;
+      shade();
+    },
     get haunted() { return haunted; },
     // One of SONGS (Hop Supporters): changes over at the next bar line.
     setStyle(s) { want = SONGS.includes(s) || SEASONAL.includes(s) ? s : 'classic'; shade(); },
