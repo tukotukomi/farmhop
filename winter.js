@@ -26,6 +26,12 @@ export function createWinter(k) {
   }
   const lit = v => new THREE.Mesh(v.geometry(), k.GLOW_VMAT);   // lit from inside, day and night
 
+  // A chunky five-pointed Christmas star: on the tree, on the posts, and on Comet's sunglasses.
+  function starInto(v, s, x = 0, y = 0, z = 0, points = [0xffd23f], middle = 0xffe066) {
+    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 + Math.PI / 2; v.cone(0.085 * s, 0.24 * s, x + Math.cos(a) * 0.13 * s, y + Math.sin(a) * 0.13 * s, z, points[i % points.length], 0, 0, a - Math.PI / 2); }
+    v.ball(0.115 * s, 0.115 * s, 0.08 * s, x, y, z, middle);
+  }
+
   // ---------- picked up on the road ----------
   // The snowflake: six feathered arms round a star, standing up to face you.
   function snowflakeGeo() {
@@ -118,14 +124,14 @@ export function createWinter(k) {
     for (const [x, z, ph] of [[0.28, 0.18, 0], [0.28, -0.18, Math.PI], [-0.28, 0.18, Math.PI], [-0.28, -0.18, 0]]) parts.push(k.part(lg, x, 0.5, z, 'leg', { ph }));
     return k.centred({ geo: b.geometry(), parts }, -0.56, 0.84);
   }
-  // A reindeer's body, head and antlers, facing +x. nose: a glow builder makes it shine.
-  function deerInto(b, glow, x, y, s, fur = 0xa8744a) {
+  // A reindeer's body, head and antlers, facing +x.
+  function deerInto(b, x, y, s, fur = 0xa8744a) {
     const F_D = k.shade(fur, 0.78), A = 0xe2c79a;
     b.ball(0.34 * s, 0.19 * s, 0.18 * s, x, y + 0.62 * s, 0, fur);
     b.cap(0.075 * s, 0.24 * s, x + 0.32 * s, y + 0.84 * s, 0, fur, 0, 0, -0.55);
     b.ball(0.15 * s, 0.11 * s, 0.105 * s, x + 0.47 * s, y + 1.02 * s, 0, fur);
     b.ball(0.08 * s, 0.065 * s, 0.07 * s, x + 0.59 * s, y + 0.98 * s, 0, 0xe8d0b0);
-    (glow || b).ball(0.04 * s, 0.04 * s, 0.04 * s, x + 0.665 * s, y + 1.0 * s, 0, glow ? 0xff3040 : COAL);
+    b.ball(0.04 * s, 0.04 * s, 0.04 * s, x + 0.665 * s, y + 1.0 * s, 0, COAL);
     b.torus(0.1 * s, 0.03 * s, Math.PI * 2, x + 0.27 * s, y + 0.76 * s, 0, RED, 0, Math.PI / 2 - 0.55, 0);   // a collar with a bell
     b.ball(0.04 * s, 0.04 * s, 0.04 * s, x + 0.35 * s, y + 0.65 * s, 0, GOLD);
     b.ball(0.05 * s, 0.05 * s, 0.05 * s, x - 0.34 * s, y + 0.7 * s, 0, 0xfff4e0);
@@ -139,7 +145,7 @@ export function createWinter(k) {
   }
   function buildReindeer() {   // a cow's length
     const b = new VB(D), parts = [], fur = 0xa8744a;
-    deerInto(b, null, -0.05, 0, 1.12, fur);
+    deerInto(b, -0.05, 0, 1.12, fur);
     const lg = k.legGeo(0.54, 0.045, fur, COAL);
     for (const [x, z, ph] of [[0.18, 0.12, 0], [0.18, -0.12, Math.PI], [-0.27, 0.12, Math.PI], [-0.27, -0.12, 0]]) parts.push(k.part(lg, x, 0.54, z, 'leg', { ph }));
     return k.centred({ geo: b.geometry(), parts }, -0.48, 0.72);
@@ -203,8 +209,8 @@ export function createWinter(k) {
       b.ball(0.05 * s, 0.045 * s, 0.045 * s, x + 0.23 * s, y + 0.2 * s, z * 0.12 * s, PINE);
     }
   }
-  function buildSleigh() {   // Santa's sleigh, skimming low behind a red-nosed reindeer (the crop duster's spot)
-    const b = new VB(D), glow = new VB(D), parts = [], fur = 0xa8744a, SX = -0.62, Y = 0.5;
+  function buildSleigh() {   // Santa's sleigh, skimming low behind a reindeer (the crop duster's spot)
+    const b = new VB(D), parts = [], fur = 0xa8744a, SX = -0.62, Y = 0.5;
     b.rbox(0.86, 0.24, 0.52, SX, Y + 0.14, 0, RED, 0.09);
     b.rbox(0.2, 0.42, 0.52, SX - 0.4, Y + 0.32, 0, RED, 0.08, 0, 0, 0.2);        // the high back
     b.ball(0.14, 0.17, 0.26, SX + 0.42, Y + 0.24, 0, RED);                       // the curled front
@@ -219,11 +225,11 @@ export function createWinter(k) {
     b.ball(0.2, 0.24, 0.2, SX - 0.24, Y + 0.44, 0, 0x8a5a3a);                    // the sack...
     b.rbox(0.13, 0.13, 0.13, SX - 0.2, Y + 0.7, 0.05, 0x5bb4ff, 0.02, 0.2, 0.3, 0);   // ...with presents peeping out
     b.rbox(0.11, 0.11, 0.11, SX - 0.34, Y + 0.67, -0.07, 0x6bd864, 0.02, 0, 0.5, 0.2);
-    deerInto(b, glow, 0.62, Y - 0.24, 0.72, fur);
+    deerInto(b, 0.62, Y - 0.24, 0.72, fur);
     const lg = k.legGeo(0.34, 0.034, fur, COAL);
     for (const [x, z, ph] of [[0.76, 0.08, 0], [0.76, -0.08, 0.6], [0.46, 0.08, Math.PI], [0.46, -0.08, Math.PI + 0.6]])
       parts.push(k.part(lg, x, Y + 0.14, z, 'flap', { axis: 'z', s: 1, rate: 13, ph, amp: 0.7 }));   // galloping on air
-    return { geo: b.geometry(), parts, glow: glow.geometry() };
+    return { geo: b.geometry(), parts };
   }
   function buildCaneLog(len) {   // a giant peppermint stick to ride (a log's length)
     const b = new VB(D), n = len * 4, w = len / n;
@@ -323,8 +329,8 @@ export function createWinter(k) {
     hat.ball(0.058, 0.058, 0.058, 0.215, 0.135, 0, W);
     return k.finishHero(group, inner, [k.wobble(inner, hat, 0, 1.02, 0.02, 1)]);
   }
-  let noseMat = null;
-  function buildRudolph() {   // Roger: a young reindeer (id 'rudolph', his first name, in saves) with a scarf, a bell, and that nose
+  let shadesMat = null;
+  function buildComet() {   // Comet: a young reindeer (id 'rudolph', his first name, in saves) with a scarf, a bell and star-shaped sunglasses
     const F = 0xb07a4c, F_D = 0x8a5a36, CREAM = 0xf3dfc2, A = 0xe2c79a, K = 0x2a2024, W = 0xffffff, SCARF = 0x2f9a5a;
     const group = new THREE.Group(), inner = new THREE.Group();
     group.add(inner);
@@ -334,9 +340,8 @@ export function createWinter(k) {
       b.cap(0.052, 0.1, s * 0.09, 0.17, 0, F);
       b.cap(0.04, 0.12, s * 0.185, 0.41, -0.02, F, 0, 0, s * 0.25);
       b.ball(0.044, 0.044, 0.044, s * 0.212, 0.31, -0.03, K);
-      b.ball(0.042, 0.052, 0.022, s * 0.092, 0.815, -0.183, W);                // big bright eyes
-      b.ball(0.027, 0.036, 0.016, s * 0.09, 0.81, -0.2, K);
-      b.ball(0.01, 0.012, 0.007, s * 0.09 + 0.01, 0.826, -0.214, W);
+      starInto(b, 0.53, s * 0.118, 0.825, -0.188, [RED, 0x2f9a4a, RED, 0x2f9a4a, s > 0 ? 0x2f9a4a : RED], RED);   // his sunglasses: the rims in red and green...
+      for (let i = 0; i < 5; i++) b.ball(0.016, 0.016, 0.02, s * (0.212 + i * 0.001), 0.835, -0.135 + i * 0.03, i % 2 ? RED : 0x2f9a4a);   // ...and the arms, striped, back to his ears
       b.ball(0.038, 0.02, 0.01, s * 0.155, 0.725, -0.166, 0xff9e9e);
       b.cap(0.018, 0.17, s * 0.13, 1.06, 0.03, A, 0, 0, -s * 0.35);            // antlers...
       b.cap(0.015, 0.09, s * 0.205, 1.08, 0.03, A, 0, 0, -s * 1.15);           // ...with a fork or two
@@ -347,6 +352,9 @@ export function createWinter(k) {
     b.hiBall(0.215, 0.195, 0.19, 0, 0.78, 0, F);
     b.ball(0.12, 0.09, 0.11, 0, 0.71, -0.135, CREAM);                         // muzzle
     b.torus(0.03, 0.008, Math.PI, 0, 0.675, -0.23, 0x9a4a3e, 0, 0, Math.PI);
+    b.ball(0.046, 0.036, 0.034, 0, 0.752, -0.24, K);                          // nose
+    b.ball(0.014, 0.008, 0.006, 0.012, 0.768, -0.27, 0x8a7a80);
+    for (const x of [-0.016, 0, 0.016]) b.ball(0.012, 0.015, 0.02, x, 0.838, -0.2, x ? 0x2f9a4a : RED);   // the bridge of the glasses
     b.ball(0.055, 0.045, 0.05, 0, 0.965, -0.03, F_D);                         // a tuft
     b.torus(0.125, 0.042, Math.PI * 2, 0, 0.555, 0, SCARF, Math.PI / 2, 0, 0);
     b.rbox(0.075, 0.17, 0.035, 0.085, 0.45, -0.135, SCARF, 0.014, 0.1, 0, 0.1);
@@ -365,9 +373,12 @@ export function createWinter(k) {
     tail.ball(0.05, 0.05, 0.055, 0, 0, 0.03, CREAM);
     wob.push(k.wobble(inner, tail, 0, 0.29, 0.13, 1));
     const hero = k.finishHero(group, inner, wob);
-    const ng = new THREE.SphereGeometry(0.052, 20, 14).translate(0, 0.745, -0.245);   // placed in the shape itself, as sitting (bendBody) reads it
-    noseMat ??= k.toon({ color: 0xff2a3a, emissive: 0xff1a2a, emissiveIntensity: 0.75 });
-    inner.add(new THREE.Mesh(ng, noseMat));                                   // the nose keeps its own, shining material
+    const lens = new VB();                                                   // the lenses: the tree's gold star, small, with a shine of its own
+    for (const s of [-1, 1]) starInto(lens, 0.4, s * 0.118, 0.825, -0.214);
+    const lg = lens.geometry();
+    lg.deleteAttribute('color');                                             // (one colour, from its own material)
+    shadesMat ??= k.toon({ color: 0xffd23f, emissive: 0xffa81a, emissiveIntensity: 0.55 });
+    inner.add(new THREE.Mesh(lg, shadesMat));
     return hero;
   }
   function buildBunnyCaptain() {   // Captain Awesome in a pink bunny suit, and every bit as stern about it
@@ -441,10 +452,6 @@ export function createWinter(k) {
     wires.castShadow = false;
     g.add(wires);
   }
-  function starInto(v, s, y = 0) {   // a chunky five-pointed Christmas star
-    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 + Math.PI / 2; v.cone(0.085 * s, 0.24 * s, Math.cos(a) * 0.13 * s, y + Math.sin(a) * 0.13 * s, 0, 0xffd23f, 0, 0, a - Math.PI / 2); }
-    v.ball(0.115 * s, 0.115 * s, 0.08 * s, 0, y, 0, 0xffe066);
-  }
   // Glowing stars on slender posts, turning slowly. v: the piece's own builder, for the posts. Returns their tick.
   function starPosts(g, v, spots, h, r) {
     const b = new VB(0.6);
@@ -457,7 +464,7 @@ export function createWinter(k) {
       m.position.set(x, h + 0.2, z);
       g.add(m);
       k.glowAt(g, x, h + 0.2, z, 0xffdc6a, 1.35);
-      k.lamps.push({ o: m, r, s: 0.95, torch: true, ph: i * 1.7 });
+      k.lamps.push({ o: m, r, s: 0.95 });   // (not a torch: those go out by day)
       return m;
     });
     return t => stars.forEach((m, i) => { m.rotation.y = Math.sin(t * 0.8 + i * 1.3) * 0.7; });
@@ -493,7 +500,7 @@ export function createWinter(k) {
     s.position.y = 2.42;
     g.add(s);
     k.glowAt(g, 0, 2.42, 0.05, 0xffe066, 1.7);
-    k.lamps.push({ o: s, r: 2.1, s: 0.95, torch: true, ph: 1, c: [1, 0.9, 0.7] });
+    k.lamps.push({ o: s, r: 2.1, s: 0.95, c: [1, 0.9, 0.7] });
     return t => { twinkle(t); s.rotation.y = t * 0.9; };
   }
   function buildCabin(g) {   // Santa's Cabin: logs and gingerbread trim under a thick quilt of snow
@@ -681,5 +688,5 @@ export function createWinter(k) {
     c.fillText(P.tap, w / 2, h - 24);
   }
 
-  return { snowflakeGeo, caneGeo, floeGeo, buildTraffic, trafficKind, presentInto, buildSanta, buildRudolph, buildBunnyCaptain, buildXmasTree, buildCabin, buildRink, RINK, dressIcePond, bulbGeos, drawPoster };
+  return { snowflakeGeo, caneGeo, floeGeo, buildTraffic, trafficKind, presentInto, buildSanta, buildComet, buildBunnyCaptain, buildXmasTree, buildCabin, buildRink, RINK, dressIcePond, bulbGeos, drawPoster };
 }
