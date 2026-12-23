@@ -18,6 +18,7 @@ const SWING = 0.06;                 // a touch of lilt on the off-sixteenths
 const STYLES = {
   classic: { bpm: 84, swing: SWING }, dnb: { bpm: 84, swing: 0 }, house: { bpm: 125, swing: 0 }, psy: { bpm: 144, swing: 0 },
   organ: { bpm: 84, swing: SWING },   // the spooky farm's: not a choice, the song goes there by itself
+  winter: { bpm: 116, swing: 0.1 },   // Winter Wonderland's, likewise
 };
 export const SONGS = ['classic', 'dnb', 'house', 'psy'];
 const stepOf = st => 60 / STYLES[st].bpm / 4;   // one sixteenth note, in seconds
@@ -120,6 +121,36 @@ const PSY_HOOK2 = [
   [[0, 79, 1], [1, 76, 1], [2, 73, 1], [3, 69, 1], [4, 73, 2], [6, 76, 2], [8, 79, 2], [10, 81, 2], [12, 85, 2], [14, 81, 2]],
 ];
 const PSY_TUNES = [PSY_INTRO, PSY_HOOK, PSY_FLOAT, PSY_HOOK2];   // per 8-bar section, like FORM
+// Winter Wonderland's own song: a sleigh ride in the major key, its own chords and tune (an
+// original, not a carol). A trots along I vi ii V with the tune on the bells; B opens out into
+// long chimes over IV, a wistful minor iv, and home; then A again with the bells in thirds.
+const W = {
+  D: [50, 57, 62, 66], Bm: [47, 54, 62, 66], Em: [52, 55, 59, 67], A7: [45, 52, 61, 67], Fsm: [42, 57, 61, 66], G: [43, 55, 59, 62],
+  G6: [43, 55, 59, 64], Gm6: [43, 55, 58, 64], DF: [42, 57, 62, 66], B7: [47, 57, 63, 66], Asus: [45, 52, 62, 67],
+};
+const WINTER_A = [W.D, W.Bm, W.Em, W.A7, W.D, W.Fsm, W.G, W.A7], WINTER_B = [W.G6, W.Gm6, W.DF, W.B7, W.Em, W.A7, W.D, W.Asus];
+const WINTER_TUNE_A = [
+  [[0, 78, 2], [2, 76, 2], [4, 74, 4], [8, 69, 2], [10, 74, 2], [12, 78, 4]],
+  [[0, 81, 4], [4, 78, 2], [6, 76, 2], [8, 74, 8]],
+  [[0, 76, 2], [2, 74, 2], [4, 71, 4], [8, 71, 2], [10, 76, 2], [12, 79, 4]],
+  [[0, 78, 4], [4, 76, 2], [6, 73, 2], [8, 76, 8]],
+  [[0, 78, 2], [2, 76, 2], [4, 74, 4], [8, 69, 2], [10, 74, 2], [12, 78, 4]],
+  [[0, 85, 4], [4, 81, 2], [6, 78, 2], [8, 81, 8]],
+  [[0, 83, 2], [2, 81, 2], [4, 79, 2], [6, 78, 2], [8, 79, 4], [12, 83, 4]],
+  [[0, 81, 4], [4, 79, 2], [6, 76, 2], [8, 73, 4], [12, 76, 4]],
+];
+const WINTER_TUNE_B = [
+  [[0, 83, 6], [6, 81, 2], [8, 79, 8]],
+  [[0, 82, 6], [6, 79, 2], [8, 76, 8]],
+  [[0, 81, 6], [6, 78, 2], [8, 74, 8]],
+  [[0, 75, 4], [4, 78, 4], [8, 81, 8]],
+  [[0, 79, 4], [4, 76, 2], [6, 79, 2], [8, 83, 4], [12, 79, 4]],
+  [[0, 81, 4], [4, 79, 4], [8, 76, 4], [12, 73, 4]],
+  [[0, 74, 2], [2, 78, 2], [4, 81, 4], [8, 86, 8]],
+  [[0, 85, 4], [4, 83, 2], [6, 81, 2], [8, 79, 4], [12, 76, 4]],
+];
+const WINTER_FORM = [[WINTER_A, WINTER_TUNE_A], [WINTER_A, WINTER_TUNE_A], [WINTER_B, WINTER_TUNE_B], [WINTER_A, WINTER_TUNE_A]];
+
 // The house and psy parts' patterns, a character per sixteenth: shared with songHit below.
 const HOUSE_RIM = '...x..x...x..x..', HOUSE_BASS = { 2: 0, 6: 0, 10: 0, 13: 7, 14: 12 };
 const PSY_GATE = 'x.xx.xx.xx.x.xx.';
@@ -214,9 +245,9 @@ export function createMusic(ctx, out) {
   dusty.Q.value = 0.4;
   const level = ctx.createGain();
   level.gain.value = 1;
-  let day = 1, spook = 0;
-  const shade = () => {   // daylight and the spooky farm together set the low-pass and the reverb
-    dusty.frequency.setTargetAtTime(1300 + 2900 * day, ctx.currentTime, 0.5);
+  let day = 1, spook = 0, haunted = false;
+  const shade = () => {   // daylight and the spooky farm together set the low-pass and the reverb (winter opens it right up: bells need the air)
+    dusty.frequency.setTargetAtTime(haunted === 'winter' ? 7000 + 4500 * day : 1300 + 2900 * day, ctx.currentTime, 0.5);
     verbIn.gain.setTargetAtTime(0.5 + 0.35 * (1 - day) + 0.45 * spook, ctx.currentTime, 0.5);
   };
   bus.connect(wobble).connect(dusty).connect(level).connect(out);
@@ -448,14 +479,15 @@ export function createMusic(ctx, out) {
   }
 
   // ---- the arrangement, one sixteenth at a time ----
-  let lastFiddle = 0, style = 'classic', want = 'classic', swing = SWING, haunted = false, LOOP = 512 * STEP;
+  let lastFiddle = 0, style = 'classic', want = 'classic', swing = SWING, LOOP = 512 * STEP;
   // The key: [semitones from D, scale]. keyAt: when (context time) it took over from lastKey.
   let key = [0, 'major'], wantKey = key, lastKey = key, keyAt = 0;
   const note = m => inScale(m, key[1], key[0]);
   function play(step, t) {
     const bar = Math.floor(step / 16) % 32, s = step % 16;
-    if (s === 0 && style !== (haunted ? 'organ' : want)) {   // switch on a bar line, and pick up the same bar at the new tempo
-      style = haunted ? 'organ' : want;
+    const now = haunted === 'winter' ? 'winter' : haunted ? 'organ' : want;
+    if (s === 0 && style !== now) {   // switch on a bar line, and pick up the same bar at the new tempo
+      style = now;
       STEP = stepOf(style);
       LOOP = 512 * STEP;
       swing = STYLES[style].swing;
@@ -463,6 +495,7 @@ export function createMusic(ctx, out) {
       echo.delayTime.setValueAtTime(STEP * 3, t);
     }
     if (s === 0 && key !== wantKey) { lastKey = key; key = wantKey; keyAt = t; }
+    if (style === 'winter') { playWinter(t, bar, s); return; }
     const dnb = style === 'dnb', org = style === 'organ';
     const [prog, tune] = FORM[Math.floor(bar / 8)];
     const i = bar % 8, chord = prog[i].map(note), next = prog[(i + 1) % 8].map(note);
@@ -522,6 +555,77 @@ export function createMusic(ctx, out) {
       }
     }
   }
+  // ---- Winter Wonderland's band ----
+  // A struck bell: the note with its own out-of-tune partials, the high ones gone first.
+  // Little and bright (a glockenspiel), or long and solemn (tubular bells).
+  function bell(midi, t, dur, vol, tubular = false) {
+    const f = hz(midi), P = tubular ? [[1, 0.7, 1], [2, 1, 0.8], [3.01, 0.5, 0.5], [4.17, 0.28, 0.32]] : [[1, 1, 1], [2.76, 0.3, 0.35], [5.4, 0.12, 0.14]];
+    for (const [k, v, d] of P) {
+      if (f * k > 15000) continue;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f * k;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol * v, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur * d);
+      o.connect(g);
+      g.connect(bus); g.connect(verbIn);
+      o.start(t); o.stop(t + dur * d + 0.03);
+    }
+  }
+  function sleighBells(t, vol) {   // a shake of the harness: a hiss of metal, and two bright pings in it
+    noise(t, 0.09, vol, 'highpass', 8500);
+    noise(t + 0.028, 0.06, vol * 0.6, 'bandpass', 10500);
+    for (const f of [5870, 7400]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f * (0.99 + Math.random() * 0.02);
+      g.gain.setValueAtTime(vol * 0.11, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(bus);
+      o.start(t); o.stop(t + 0.14);
+    }
+  }
+  function woodblock(t, f, vol) {   // clip, clop
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(f * 1.25, t);
+    o.frequency.exponentialRampToValueAtTime(f, t + 0.012);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    o.connect(g).connect(bus);
+    o.start(t); o.stop(t + 0.09);
+    noise(t, 0.015, vol * 0.35, 'bandpass', f * 2.4);
+  }
+  // Sleigh bells on the eighths, the horse's hooves on wood blocks, plucked strings on the
+  // off-beats over a strolling bass, warm strings behind, and the tune on the bells.
+  function playWinter(t, bar, s) {
+    const sec = Math.floor(bar / 8), i = bar % 8, [prog, tune] = WINTER_FORM[sec], chord = prog[i].map(note), bridge = sec === 2;
+    if (s % 2 === 0) sleighBells(t, s % 8 === 4 ? 0.075 : s % 4 === 0 ? 0.05 : 0.03);
+    if (!bridge) {   // clip-clop, clip-clop, and a skip into the next bar
+      if (s % 4 === 0) woodblock(t, 1080, 0.085);
+      if (s % 4 === 2) woodblock(t, 780, 0.06);
+      if (i % 4 === 3 && (s === 13 || s === 15)) woodblock(t, 1080, 0.05);
+    } else if (s === 0 || s === 8) woodblock(t, 780, 0.05);
+    const root = rootOf(chord), fifth = fifthOf(chord, root);
+    if (s === 0) { voice('triangle', root, t, STEP * 5, 0.2); kick(t, 0.2, 0.16); }
+    if (s === 8) voice('triangle', fifth, t, STEP * 5, 0.17);
+    if (s === 14 && !bridge) voice('triangle', root + 12, t, STEP * 1.8, 0.09);
+    if (s % 4 === 2 && !bridge) for (const m of inRange(chord, 59, 74).slice(0, 3)) voice('triangle', m, t, 0.16, 0.034, { attack: 0.002, cutoff: 3000, to: [bus, verbIn] });   // pizzicato
+    if (s === 0) for (const m of inRange(chord, 54, 71)) for (const dt of [-7, 7]) voice('sawtooth', m, t, STEP * 16.5, bridge ? 0.0125 : 0.0075, { attack: 0.35, cutoff: bridge ? 2300 : 1700, detune: dt, vibrato: 5, to: [bus, verbIn] });   // the strings
+    if (bridge && s % 2 === 0) {   // a celesta runs up and down through the bridge
+      const tones = inRange(chord, 74, 91), up = [0, 1, 2, 3, 4, 3, 2, 1][s / 2];
+      bell(tones[up % tones.length], t, 0.5, 0.016);
+    }
+    if (i === 0 && s === 0) for (const m of [root + 24, root + 31]) bell(m, t, 3.2, 0.055, true);   // the tower's bells mark each verse
+    if (bridge && s === 0) bell(root + 24, t, 2.6, 0.045, true);
+    if (i === 7 && s >= 8 && s % 2 === 0) bell(inRange(chord, 78, 98)[(s - 8) / 2] ?? chord[0] + 36, t, 0.8, 0.022);   // a run up into the next
+    for (const [at, m, len] of tune[i]) {
+      if (at !== s) continue;
+      const n = note(m), dur = Math.max(0.7, STEP * len * 1.7);
+      if (bridge) { bell(n, t, dur * 1.6, 0.05, true); bell(n + 12, t, dur, 0.02); continue; }
+      bell(n, t, dur, sec === 0 ? 0.07 : 0.085);
+      if (sec) voice('triangle', n - 12, t, STEP * len * 0.92, 0.045, { attack: 0.02, cutoff: 2200, vibrato: len >= 4 ? 8 : 0, to: [bus, verbIn] });   // a flute under it
+      if (sec === 3) { const under = inRange(chord, n - 9, n - 3); if (under.length) bell(under[under.length - 1], t, dur * 0.8, 0.04); }   // and the last time, in harmony
+    }
+  }
   function playFiddle(t, s, tune, i) {
     // the fiddle: square wave, sliding into notes, vibrato on the long ones
     if (tune) {
@@ -577,8 +681,9 @@ export function createMusic(ctx, out) {
       spook = k;
       shade();
     },
-    // The haunted farm's arrangement: the spooky organ takes over from the band at the next bar line.
-    setHaunted(on) { haunted = !!on; },
+    // The season's arrangement takes over from the band at the next bar line: 'spooky' (the
+    // organ) or 'winter' (sleigh bells and chimes); false for the farm's own song.
+    setHaunted(on) { haunted = on || false; shade(); },
     get haunted() { return haunted; },
     // One of SONGS (Hop Supporters): changes over at the next bar line.
     setStyle(s) { want = SONGS.includes(s) ? s : 'classic'; },

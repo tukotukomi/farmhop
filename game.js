@@ -8,6 +8,7 @@ import { createMusic, songHit, chordArp, chordAt, SCALES, SONGS, inScale } from 
 import { STRINGS, LANGS } from './lang.js';
 import { joinFarm } from './guest.js';
 import { createAccount } from './account/tuko-account.js';
+import { createWinter } from './winter.js';
 import { UPDATES } from './updates.js';
 
 // ---------- moving house ----------
@@ -45,7 +46,7 @@ const heroName = id => t('heroes.' + id);
 // before anything reads a setting, wait for the host to send it (guest.js). The
 // farm's settings then come from the host and are only kept in memory, so this
 // device's own farm is never touched.
-const FARM_KEYS = ['bl-owned', 'bl-decor', 'bl-layout', 'bl-pond', 'bl-bunk', 'bl-stage', 'bl-sushibar', 'bl-porch', 'bl-dance', 'bl-coins', 'bl-top', 'bl-dnb', 'bl-song', 'bl-land', 'bl-wide', 'bl-ne', 'bl-nw', 'bl-key', 'bl-scale', 'bl-pumpkins', 'bl-organ', 'bl-pond-skins', 'bl-pond-skin'];
+const FARM_KEYS = ['bl-owned', 'bl-decor', 'bl-layout', 'bl-pond', 'bl-bunk', 'bl-stage', 'bl-sushibar', 'bl-porch', 'bl-dance', 'bl-coins', 'bl-top', 'bl-dnb', 'bl-song', 'bl-land', 'bl-wide', 'bl-ne', 'bl-nw', 'bl-key', 'bl-scale', 'bl-pumpkins', 'bl-canes', 'bl-wear', 'bl-organ', 'bl-pond-skins', 'bl-pond-skin'];
 const joinArgs = new URLSearchParams(location.hash.slice(1));
 const GUEST = /^[A-Za-z0-9_-]{22,64}$/.test(joinArgs.get('join') || '') ? joinArgs.get('join') : null;
 // A signed-in guest has a farm of their own to go back to.
@@ -98,6 +99,7 @@ function seeded(seed) {   // mulberry32: small, quick, and the same everywhere
 const rowSeed = (r, salt = 0) => (Math.imul(game.seed, 2654435761) ^ Math.imul(r + 4096, 40503) ^ Math.imul(salt + 1, 9973)) >>> 0;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
+const colKey = (r, g, b) => Math.round(r * 1000) * 1e6 + Math.round(g * 1000) * 1e3 + Math.round(b * 1000);   // a colour as a number, to look it up by
 // Difficulty. The opening is calm: OPEN rows of plain grass, the centre column
 // kept clear on grass until STRAIGHT, one hazard lane at a time, slow traffic
 // with wide gaps. warm() fades that easing out; diff() keeps ramping speed and
@@ -125,6 +127,25 @@ const store = {
     onLocalSave?.();   // signed in: copied to the account a few seconds later
   },
 };
+
+// ---------- the season's event ----------
+// One event runs at a time: the first here that isn't over (once they all are, the last, over
+// and done with). Each turns the hopping road into something else for a while (the engine is
+// called "spooky" after the first of them): its own pickup starts it, its own currency (purse)
+// comes up in place of sunflowers, and its strings are in lang.js under `str`. until: midnight
+// at the end of the last day, Pacific time. ?debug&season=spooky brings an old one back to look at.
+const EVENTS = {
+  spooky: { id: 'spooky', str: 'event', until: Date.UTC(2026, 10, 9, 8), purse: 'bl-pumpkins' },   // the Pumpkin Harvest: to Nov 8
+  winter: { id: 'winter', str: 'winter', until: Date.UTC(2027, 0, 12, 8), purse: 'bl-canes' },     // Winter Wonderland: to Jan 11
+};
+const SEASON = (() => {
+  const q = new URLSearchParams(location.search), asked = q.has('debug') && EVENTS[q.get('season')];
+  if (asked) asked.until = Math.max(asked.until, Date.now() + 864e5);
+  return asked || Object.values(EVENTS).find(e => Date.now() < e.until) || EVENTS.winter;
+})();
+const WINTER = SEASON.id === 'winter';
+const eventOn = () => Date.now() < SEASON.until;
+const ev = (key, v) => t(SEASON.str + '.' + key, v);   // the event's own words
 
 // ---------- renderer / scene ----------
 const canvas = document.getElementById('game');
@@ -425,15 +446,22 @@ function updateDay() {
   if (game.where === 'farm') SUN_OFF.x = farmSunX();   // the sun crosses the farm by day, the moon by night
   else SUN_OFF.x = -5;
   mixHex(A[8], B[8], t, skyCol);   // the sky behind the Behind view, and its fog
-  const sk = spooky.k;   // the spooky farm: a purple night with a green-tinged moon
-  if (sk > 0) {
+  const sk = game.where === 'farm' && snowyFarm() ? 0.9 : spooky.k;   // the spooky farm: a purple night with a green-tinged moon (and a snowy farm has winter's light)
+  if (sk > 0 && WINTER) {   // winter: a clear, cold, pale-blue day (dusk still falls, softer: snow keeps the light)
+    const w = sk * (0.45 + 0.55 * d);
+    sun.color.lerp(_ca.setHex(0xfff1e4), w);
+    hemi.color.lerp(_ca.setHex(0xdfeaff), w);
+    hemi.groundColor.lerp(_ca.setHex(0x8fa4d6), w);
+    postMat.uniforms.grade.value.lerp(_ca.setHex(0xeaf2ff), w);
+    skyCol.lerp(_ca.setHex(0xbcdcf8), w);
+  } else if (sk > 0) {
     sun.color.lerp(_ca.setHex(0xb8a8ff), sk);
     hemi.color.lerp(_ca.setHex(0x8a6fc8), sk);
     hemi.groundColor.lerp(_ca.setHex(0x2a1a40), sk);
     postMat.uniforms.grade.value.lerp(_ca.setHex(0xb4a2ec), sk);
     skyCol.lerp(_ca.setHex(0x2a1838), sk);
   }
-  postMat.uniforms.sat.value = look.sat * (1 - 0.08 * sk);   // barely greyer: the glowing things (ectoplasm, jack-o'-lanterns) keep their colour
+  postMat.uniforms.sat.value = look.sat * (1 - (WINTER ? 0 : 0.08) * sk);   // barely greyer: the glowing things (ectoplasm, jack-o'-lanterns) keep their colour
   fog.color.copy(skyCol);
 }
 
@@ -1271,7 +1299,15 @@ const HEROES = [
   { id: 'moonbun', name: 'Moonbun', build: buildMoonbun, bg: '#efe6ff', pad: '#cdb8ff', supporter: true },
   { id: 'captain', name: 'Captain Awesome', build: buildCaptain, bg: '#ffe0d6', price: 20, pad: '#d8473a' },
   { id: 'pumpking', name: 'Pumpking', build: buildPumpking, bg: '#ffd9b0', pad: '#ff8a1a', event: true },   // the Pumpkin Harvest's: traded for pumpkins, not invited
+  // Winter Wonderland's, traded for Candy Canes
+  { id: 'santa', name: 'Santa Claus', build: () => winter.buildSanta(), bg: '#ffd9d6', pad: '#e0323f', event: true },
+  { id: 'rudolph', name: 'Rudolph', build: () => winter.buildRudolph(), bg: '#f3e2cc', pad: '#c98a4e', event: true },
+  { id: 'bunnycap', name: 'Bunny Captain', build: () => winter.buildBunnyCaptain(), bg: '#ffe0f0', pad: '#ff9ecb', event: true, outfitOf: 'captain' },
 ];
+// An outfit is a hopper's other self: its own card and looks, the same voice. Whichever of
+// them was picked last is the one that lives on the farm.
+const selfOf = id => HEROES.find(h => h.id === id)?.outfitOf || id;
+const wornBy = base => selfOf(heroId) === base ? heroId : store.get('bl-wear', {})[base] || base;
 const SUP_HEROES = HEROES.filter(h => h.supporter).map(h => h.id);   // live on every supporter's farm
 const STARTERS = ['betty'];   // owned from the start; everyone else is invited from the Bunkhouse
 // Farms from before only Betty Lou came free keep the three friends they started with.
@@ -1314,8 +1350,8 @@ function legGeo(hip, r, col, hoof) {
   return v.geometry();
 }
 
-function buildTractor(col, hub, wagon, sp = false) {   // sp: spooky, with glowing lamps and a load of pumpkins
-  const b = new VB(TRAFFIC_D), dark = 0x2a2a2a, glass = sp ? 0x4a3a6a : 0xbfe9ff, glow = sp ? new VB(TRAFFIC_D) : null;
+function buildTractor(col, hub, wagon, sp = false, wn = false) {   // sp: spooky, with glowing lamps and a load of pumpkins; wn: decked out for winter, with presents
+  const b = new VB(TRAFFIC_D), dark = 0x2a2a2a, glass = sp ? 0x4a3a6a : 0xbfe9ff, glow = sp || wn ? new VB(TRAFFIC_D) : null;
   b.rbox(1.5, 0.14, 0.42, 0.15, 0.32, 0, 0x3a3a3a, 0.05);              // chassis
   b.rbox(0.85, 0.38, 0.5, 0.45, 0.56, 0, col, 0.12);                    // rounded hood
   b.rbox(0.86, 0.03, 0.12, 0.45, 0.755, 0, hub, 0.012);
@@ -1327,6 +1363,13 @@ function buildTractor(col, hub, wagon, sp = false) {   // sp: spooky, with glowi
   for (const s of [-1, 1]) (glow || b).cyl(0.05, 0.05, 0.03, 0.9, 0.63, s * 0.17, sp ? 0xb8ff6a : 0xfff3a0, 0, 0, Math.PI / 2);
   b.cyl(0.035, 0.035, 0.38, 0.55, 0.92, 0.12, 0x555555);                // exhaust
   b.ball(0.05, 0.03, 0.05, 0.55, 1.12, 0.12, 0x333333);
+  if (wn) {   // a wreath on the grille, snow on top, fairy lights round the roof
+    b.torus(0.12, 0.045, Math.PI * 2, 0.93, 0.56, 0, 0x2f8a4a, 0, Math.PI / 2, 0);
+    b.ball(0.03, 0.045, 0.06, 0.965, 0.45, 0, 0xe0323f);
+    b.ball(0.4, 0.09, 0.4, -0.35, 1.28, 0, 0xffffff);
+    b.ball(0.3, 0.05, 0.2, 0.45, 0.77, 0, 0xffffff);
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) glow.ball(0.035, 0.04, 0.035, -0.72 + i * 0.15, 1.17, s * 0.41, [0xff4b5c, 0xffd23f, 0x5fe07a, 0x5bc8ff][i % 4]);
+  }
   const big = wheelGeo(0.31, 0.2, dark, hub), small = wheelGeo(0.17, 0.14, dark, hub), parts = [];
   for (const s of [-1, 1]) {
     parts.push(part(big, -0.4, 0.31, s * 0.38, 'wheel', { r: 0.31 }));
@@ -1344,6 +1387,7 @@ function buildTractor(col, hub, wagon, sp = false) {   // sp: spooky, with glowi
         b.cyl(0.03, 0.04, 0.1, x, y + 0.22, 0, 0x4a6a2a);
         continue;
       }
+      if (wn) { winter.presentInto(b, x, y - 0.21, 0, 0.44, 0.36, y > 1 ? 0xffffff : x < -1.6 ? 0x5bb4ff : 0xe0323f, y > 1 ? 0xe0323f : 0xffcf3a, 0.15); continue; }
       b.cyl(0.22, 0.22, 0.6, x, y, 0, hay, Math.PI / 2, 0, 0);
       for (const s of [-1, 1]) b.torus(0.12, 0.018, Math.PI * 2, x, y, s * 0.3, band);
     }
@@ -1429,8 +1473,9 @@ function buildGeese() {
   return { geo: b.geometry(), parts };
 }
 
-function buildCombine(sp = false) {
-  const b = new VB(TRAFFIC_D), G = sp ? 0x2b2433 : 0x2f9a3a, Y = sp ? 0xff8a1a : 0xffd23f, dark = 0x2a2a2a;
+function buildCombine(sp = false, wn = false) {   // wn: an icy blue snow blower
+  const b = new VB(TRAFFIC_D), G = sp ? 0x2b2433 : wn ? 0x3f86d8 : 0x2f9a3a, Y = sp ? 0xff8a1a : wn ? 0xdff3ff : 0xffd23f, dark = 0x2a2a2a;
+  if (wn) { b.ball(0.62, 0.1, 0.38, -0.3, 1.14, 0, 0xffffff); b.ball(0.32, 0.08, 0.34, 0.25, 1.65, 0, 0xffffff); }   // snow on its back
   b.rbox(1.5, 0.75, 0.82, -0.25, 0.7, 0, G, 0.16);                      // body
   b.rbox(0.62, 0.12, 0.84, -0.25, 1.1, 0, Y, 0.05);                     // stripe
   b.rbox(0.54, 0.5, 0.62, 0.25, 1.32, 0, sp ? 0x4a3a6a : 0xbfe9ff, 0.1);   // cab glass
@@ -1639,6 +1684,11 @@ function demonBull(m, dt) {   // a spooky bull trails red smoke from its eyes an
   m.mesh.localToWorld(_bf.set(Math.random() * 0.8 - 0.4, 0.04, Math.random() * 0.36 - 0.18));
   burst(_bf.x, _bf.y, _bf.z, [0xffb02a, 0xff6a1a, 0xffe07a], 1, 0.8, 2.5, 0.05, 0.35, true);
 }
+function snowBull(m, dt) {   // the mammoth throws up snow as it charges
+  if (!m.active || !m.mesh.visible || Math.abs(m.x) > VIS || Math.random() > dt * 26) return;
+  m.mesh.localToWorld(_bf.set(Math.random() * 0.8 - 0.5, 0.08, Math.random() * 0.5 - 0.25));
+  burst(_bf.x, _bf.y, _bf.z, [0xffffff, 0xd9ecff], 2, 1.1, 2.8, 0.11, 0.5, true);
+}
 function buildWitch() {   // a witch on her broomstick (a crop duster's length): hat, cape, stripy stockings and her cat
   const b = new VB(TRAFFIC_D), glow = new VB(TRAFFIC_D), DRESS = 0x4a2a6a, SKIN = 0x8fd16a, HAT = 0x1c1824, STRAW = 0xd9a84a, INK = SPOOK_INK;
   b.cap(0.035, 1.3, 0, 0.62, 0, 0x8a5a33, 0, 0, Math.PI / 2);                // the broomstick, nose to tail
@@ -1669,6 +1719,11 @@ function buildWitch() {   // a witch on her broomstick (a crop duster's length):
   return { geo: b.geometry(), glow: glow.geometry(), parts: [part(cape.geometry(), -0.04, 1.02, 0, 'flap', { axis: 'z', s: 1, rate: 9, ph: 0, amp: 0.3 })] };
 }
 const SPOOKY_TRACTORS = [[0x2b2433, 0xff8a1a], [0x3a1f4a, 0x9dff6a], [0x1c1824, 0xb070ff], [0x4a1a1a, 0xffb02a]];
+// Winter's models (winter.js), built with the game's own tools.
+const winter = createWinter({
+  THREE, VB, prim, shade, toon, part, legGeo, centred, buildTractor, buildCombine, finishHero, wobble, guitarMesh, glowAt, GLOW_LAYER,
+  get GLOW_VMAT() { return GLOW_VMAT; }, get lamps() { return lamps; },
+});
 function buildSpooky(kind) {
   if (kind === 'ghosts') return buildGhosts();
   if (kind === 'mummies') return buildMummies();
@@ -1683,9 +1738,10 @@ function buildSpooky(kind) {
   return buildSkeletons(LEN[kind]);   // the logs
 }
 // What got you, on the spooky farm (for the sign): ghosts, mummies, a vampire, bats, a haunted tractor...
-const spookyCulprit = m => { const k = spookKind(m).slice(3); return k.startsWith('tractor') ? 'tractor' : k.startsWith('wagon') ? 'wagon' : k === 'plane' ? 'witch' : k; };
+const spookyCulprit = m => { const k = spookKind(m).slice(3); if (WINTER) return k.replace(/\d+$/, '').replace('plane', 'sleigh'); return k.startsWith('tractor') ? 'tractor' : k.startsWith('wagon') ? 'wagon' : k === 'plane' ? 'witch' : k; };
 // Which stand-in a mover wears: its own skin roll mixes ghosts in with the tractors, mummies with vampires.
 function spookKind(m) {
+  if (WINTER) return 'wn:' + winter.trafficKind(m);
   if (m.kind.startsWith('tractor')) return m.skin < 0.45 ? 'sp:ghosts' : 'sp:' + m.kind;
   if (m.kind === 'cow') return m.skin < 0.5 ? 'sp:mummies' : 'sp:vampire';
   if (m.kind === 'geese') return 'sp:bats';
@@ -1707,6 +1763,7 @@ function model(kind) {
 function buildModel(kind) {
   let m;
   if (kind.startsWith('sp:')) m = buildSpooky(kind.slice(3));
+  else if (kind.startsWith('wn:')) m = winter.buildTraffic(kind.slice(3), LEN);
   else if (kind.startsWith('tractor')) { const [c, h] = TRACTORS[+kind.slice(7)]; m = buildTractor(c, h, false); }
   else if (kind.startsWith('wagon')) { const [c, h] = TRACTORS[+kind.slice(5)]; m = buildTractor(c, h, true); }
   else if (kind.startsWith('kayak')) m = buildKayak(+kind[5], KAYAKS[+kind.slice(7)]);
@@ -1754,6 +1811,7 @@ let music = null;   // created with the audio context on the first tap
 // (music.js). Farm settings: guests hear the host's key. Every hopper sound follows
 // keyNow(), the key the tune is playing right now, so hops, pads and fishing notes
 // never clash with the music while it changes over.
+const tuneScale = () => music?.haunted === 'spooky' ? 'spooky' : music?.haunted ? 'major' : songScale();   // the season's own while it has the song: harmonic minor for Halloween, major for winter
 const SONG_KEYS = [['C', -2], ['Db', -1], ['D', 0], ['Eb', 1], ['E', 2], ['F', 3], ['Fs', 4], ['G', 5], ['Ab', -6], ['A', -5], ['Bb', -4], ['B', -3]];
 const KEY_PRICE = 50;
 const songKey = () => { const n = store.get('bl-key', 0); return SONG_KEYS.some(k => k[1] === n) ? n : 0; };
@@ -1907,6 +1965,25 @@ const sfx = (() => {
     env(g, t, vol, dur);
     o.connect(g).connect(master);
     o.start(t); lfo.start(t); o.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
+  }
+  function chime(f, t, dur, vol) {                             // a struck bell: the note, and its brighter partials dying away first
+    for (const [k, v, d] of [[1, 1, 1], [2.76, 0.35, 0.45], [5.4, 0.16, 0.22]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f * k;
+      env(g, t, vol * v, dur * d, 0.002);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + dur * d + 0.02);
+    }
+  }
+  function jingle(t, vol) {                                    // a shake of sleigh bells: a few tiny grains, very high up
+    for (const [dt, k] of [[0, 1], [0.022, 0.7], [0.05, 0.85], [0.085, 0.4]]) {
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuf;
+      f.type = 'bandpass'; f.frequency.value = 8200 + dt * 14000; f.Q.value = 5;
+      env(g, t + dt, vol * k * 3, 0.07, 0.002);
+      s.connect(f).connect(g).connect(master);
+      s.start(t + dt, Math.random() * 0.5); s.stop(t + dt + 0.1);
+    }
   }
   function rustle(t, dur, vol) {                               // noise through a rising band: leaves brushing
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -2110,7 +2187,7 @@ const sfx = (() => {
     // The notes walk a major pentatonic line in the soundtrack's key, so a run of hops
     // plays a little tune. delay: seconds from now, for sounds that must land on a beat.
     sustain: store.get('bl-sustain', 0.35),
-    hop(id, delay = 0) { this.note(id, pentHz(HOP_TUNE[hopStep++ % HOP_TUNE.length]) * (music?.haunted ? 0.5 : 1), delay); },   // an octave down on the spooky farm
+    hop(id, delay = 0) { this.note(id, pentHz(HOP_TUNE[hopStep++ % HOP_TUNE.length]) * (music?.haunted === 'spooky' ? 0.5 : 1), delay); },   // an octave down on the spooky farm
     note(id, n, delay = 0) {
       this.voice(id, n, false, delay);
       this.hold(id, n, this.sustain, delay, TAP_LEN);
@@ -2122,6 +2199,7 @@ const sfx = (() => {
     // (tight is still passed by the Jam Stage; the sound is the same either way.)
     voice(id, n, _tight, delay = 0) {
       if (!ctx || muted) return;
+      id = selfOf(id);
       const t = ctx.currentTime + Math.max(0, delay);
       if (id === 'organ') { pipes(n, t, 0.03, 0.45); return; }   // the Spooky Organ, tapped
       if (id === 'axolotl') {                                   // a watery bloop, and a little bubble after
@@ -2165,6 +2243,14 @@ const sfx = (() => {
         sweep('sine', n * 2, n * 2, t, 0.4, 0.05);
         sweep('sine', n * 3, n * 3, t, 0.3, 0.03);
         sweep('square', n / 2, n / 2, t, 0.22, 0.015);
+      } else if (id === 'santa') {                              // Santa: a warm "ho!" on the note, and a handbell over it
+        woof(n / 2, t, 0.24, 0.17);
+        chime(n * 2, t, 0.7, 0.06);
+        sweep('sine', n / 2, n / 2, t, 0.16, 0.08);
+      } else if (id === 'rudolph') {                            // Rudolph: his sleigh bell, jingling, and a little boop of the nose
+        chime(n * 2, t, 0.4, 0.07);
+        jingle(t, 0.09);
+        sweep('sine', n, n, t, 0.1, 0.1);
       } else if (id === 'captain') {                            // Captain Awesome: two strings of his acoustic, the note and its octave
         guitar(n / 2, t, 0.55, 0.1);
         guitar(n, t + 0.012, 0.45, 0.08);
@@ -2181,7 +2267,7 @@ const sfx = (() => {
       if (id === 'organ') return ctx && !muted ? pipes(n, ctx.currentTime + Math.max(0, delay), 0.03, len) : null;   // an organ holds for as long as the key does
       if (!ctx || muted || amt <= 0) return null;
       const t = ctx.currentTime + Math.max(0, delay), o = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), g = ctx.createGain();
-      const V = { pumpking: ['sine', 1, 4], captain: ['triangle', 1, 0], betty: ['pulse', 1, 0], axolotl: ['sine', 1, 5], catstar: ['triangle', 1, 6.5], leafwish: ['triangle', 2, 0], tuko: ['sawtooth', 2, 0], siracha: ['sawtooth', 1, 0], ribbit: ['triangle', 0.5, 14], moonbun: ['sine', 2, 4], spider: ['sine', 2, 9], lyla: ['triangle', 0.5, 0], carla: ['sine', 2, 3] }[id] || ['triangle', 1, 0];
+      const V = { santa: ['triangle', 0.5, 4], rudolph: ['sine', 2, 5], pumpking: ['sine', 1, 4], captain: ['triangle', 1, 0], betty: ['pulse', 1, 0], axolotl: ['sine', 1, 5], catstar: ['triangle', 1, 6.5], leafwish: ['triangle', 2, 0], tuko: ['sawtooth', 2, 0], siracha: ['sawtooth', 1, 0], ribbit: ['triangle', 0.5, 14], moonbun: ['sine', 2, 4], spider: ['sine', 2, 9], lyla: ['triangle', 0.5, 0], carla: ['sine', 2, 3] }[selfOf(id)] || ['triangle', 1, 0];
       const [wave, oct, wob] = V;
       if (wave === 'pulse') o.setPeriodicWave(pulseWave()); else o.type = wave;
       o.frequency.value = n * oct;   // octaves of the pad's note, so it stays in key
@@ -2270,6 +2356,7 @@ const sfx = (() => {
     // The spooky farm wakes: an organ blast in the song's key (a flourish up top, then a big
     // minor chord over the 16' pipe), a rush of wind with the mist, and ghosts laughing as it rolls on.
     spookyWave() {
+      if (WINTER) { this.winterWave(); return; }
       if (!ctx || muted) return;
       // It leads the song into its spooky key (your key, harmonic minor): your key's own chord,
       // then the spooky key's dominant seventh, landing on its minor chord.
@@ -2284,13 +2371,32 @@ const sfx = (() => {
       ghostLaugh(t + 1.25, 780, 0.6);
       ghostLaugh(t + 1.7, 560, 0.1);
     },
+    // Winter sweeps in: bells running up your key's chord, sleigh bells shaking over them, and a gust of snow.
+    winterWave() {
+      if (!ctx || muted) return;
+      const t = ctx.currentTime + 0.02, k = songKey(), st = n => 293.66 * 2 ** ((n + k) / 12);
+      [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => chime(st(n) * 2, t + i * 0.075, 1.3, 0.05));
+      for (const n of [-12, 0, 7, 16]) chime(st(n), t + 0.6, 2.4, 0.07);
+      for (let i = 0; i < 9; i++) jingle(t + i * 0.13, 0.05 + 0.01 * i);
+      noise(1.5, 0.12, 'bandpass', 1500, 0.2);
+    },
+    cane() {   // a Candy Cane: two little bells, the key note and its fifth, with a shake
+      if (!ctx || muted) return;
+      const t = ctx.currentTime, r = 293.66 * 2 ** (keyNow()[0] / 12);
+      chime(r * 4, t, 0.3, 0.075);
+      chime(r * 6, t + 0.07, 0.5, 0.07);
+      jingle(t, 0.05);
+    },
+    sleigh() { if (ctx && !muted) for (let i = 0; i < 6; i++) jingle(ctx.currentTime + i * 0.15, 0.1); },
+    glide() { noise(0.35, 0.07, 'highpass', 4200); },
     // these little tunes are in D too, so they move with the song's key
     pick() { tone(inKey(587), inKey(880), 0.08, 'triangle', 0.07); },
     place() { tone(inKey(880), null, 0.05, 'triangle', 0.07); tone(inKey(1175), null, 0.12, 'triangle', 0.06, 0.05); },
     // Pickups ring on the song's own key note, so they always fit: a sunflower's a bright chime
     // up the octave; a pumpkin's a hollow plop on the key note, falling to the fifth below.
     coin() { const r = 293.66 * 2 ** (keyNow()[0] / 12); tone(r * 2, null, 0.08, 'square', 0.07); tone(r * 4, null, 0.2, 'square', 0.07, 0.08); },
-    pumpkin() {
+    pumpkin() {   // (or whatever the season's picking up)
+      if (WINTER) { this.cane(); return; }
       const r = 293.66 * 2 ** (keyNow()[0] / 12);
       tone(r * 2.5, r * 2, 0.07, 'triangle', 0.12);
       tone(r * 1.5, null, 0.26, 'sine', 0.1, 0.07);
@@ -2497,12 +2603,13 @@ function reachOf(blocked, prev) {
 // The spooky sunflower: the sunflower in negative. Picking it turns the road into a
 // ghostly farm for two minutes (the stand-ins above, a purple night, an eerie tune);
 // when that ends, another one turns up a few rows on.
-const SPOOKY_FLOWER_GEO = (() => {
+// In Winter Wonderland it's a glittering snowflake.
+const SPOOKY_FLOWER_GEO = WINTER ? winter.snowflakeGeo() : (() => {
   const g = FLOWER_GEO.clone(), c = g.attributes.color;
   for (let i = 0; i < c.count; i++) c.setXYZ(i, 1 - c.getX(i), 1 - c.getY(i), 1 - c.getZ(i));
   return g;
 })();
-const SPOOKY_FLOWER_MAT = toon({ vertexColors: true, emissive: 0x24104a });
+const SPOOKY_FLOWER_MAT = toon({ vertexColors: true, emissive: WINTER ? 0x5aa8e8 : 0x24104a });
 const SPOOKY_SECS = 120;
 // Its aura follows its own outline: copies of the flower puffed out along its surface, drawn
 // from behind only, so they show as a purple rim round the stem, leaves and petals.
@@ -2511,10 +2618,19 @@ function puffed(geo, d) {
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * d, p.getY(i) + n.getY(i) * d, p.getZ(i) + n.getZ(i) * d);
   return g;
 }
-const SPOOKY_AURA = [[0.035, 0.75], [0.08, 0.35]].map(([d, o]) => ({ geo: puffed(SPOOKY_FLOWER_GEO, d), mat: new THREE.MeshBasicMaterial({ color: 0x9b2dff, side: THREE.BackSide, transparent: true, opacity: o, depthWrite: false }), o }));
+const SPOOKY_AURA = (WINTER ? [[0.03, 0.95], [0.085, 0.5]] : [[0.035, 0.75], [0.08, 0.35]]).map(([d, o]) => ({ geo: puffed(SPOOKY_FLOWER_GEO, d), mat: new THREE.MeshBasicMaterial({ color: WINTER ? 0x2f9cff : 0x9b2dff, side: THREE.BackSide, transparent: true, opacity: o, depthWrite: false }), o }));
 const spooky = { on: false, t: 0, k: 0, next: Infinity, flower: null };
+// The colours the season's change comes in: the mist's front as it arrives and as it lifts, the
+// wisps at its foot, the sparks along each row, what comes off the water, and a pickup's burst.
+const TINT = WINTER ? {
+  start: [0xffffff, 0xbfeaff, 0x7fd0ff, 0xffd9f0], mist: [0xeaf6ff, 0xfff3c4], wisps: [0xffffff, 0xd6eeff, 0xaadcff, 0xf4faff],
+  sparks: [0xffffff, 0xbfeaff, 0x8fd6ff], wet: [0xffffff, 0xd6f3ff, 0xaee6fb], coin: [0xe0323f, 0xffffff, 0xff9aa4], spray: [0xffffff, 0xffe066, 0xbfeaff],
+} : {
+  start: [0x9b6bff, 0x6bff9b, 0xff8a1a, 0xffffff], mist: [0x9b5cff, 0xfff3c4], wisps: [0x6a2a9a, 0x3a1a5a, 0xb070ff, 0x1a0d26],
+  sparks: [0x9b6bff, 0x6bff9b, 0xc8f6ff], wet: [0x9dff9a, 0x6bff7a, 0xe0ffd8], coin: [0xff8a1a, 0xffb02a, 0x4f8a2f], spray: [0xb070ff, 0x9dff6a, 0xffd25a],
+};
 function plantSpooky(lane, at = null) {   // on a free spot of a grass lane that can be reached (at: the host says where)
-  if (!eventOn()) return false;   // only during the Halloween harvest
+  if (!eventOn()) return false;   // only while the season's event is on
   const free = [...lane.reach].filter(c => !lane.coins.some(o => o.c === c));
   if (!free.length && at === null) return false;
   const c = at ?? free[Math.abs(lane.r * 7) % free.length];
@@ -2525,6 +2641,14 @@ function plantSpooky(lane, at = null) {   // on a free spot of a grass lane that
     const aura = new THREE.Mesh(a.geo, a.mat);
     aura.layers.set(GLOW_LAYER);
     m.add(aura);
+  }
+  if (WINTER) {   // bigger, with a soft glow behind it: nobody should miss it
+    m.scale.setScalar(1.25);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0x8fd8ff, transparent: true, depthWrite: false, opacity: 0.9 }));
+    halo.position.y = 0.62;
+    halo.scale.setScalar(1.7);
+    halo.layers.set(GLOW_LAYER);
+    m.add(halo);
   }
   lane.group.add(m);
   lane.coins.push({ c, m, spooky: true });
@@ -2589,7 +2713,7 @@ function flipLane(lane, on, near) {
   for (const m of lane.movers) dress(m, on);
   if (!on || eventOn()) swapCoins(lane, on);
   if (!on && sushi.sunny && eventOn()) { lane.sunny = false; sunnyLane(lane); }   // back from the spooky farm: the Sunny Roll's extras again
-  if (near) for (let k = 0; k < 1; k++) burst(Math.random() * 2 * COLS - COLS, 0.25, -lane.r + Math.random() * 0.6 - 0.3, on ? [0x9b6bff, 0x6bff9b, 0xc8f6ff] : [0xffffff, 0xfff3a0, 0x9fe86b], 3, 1.2, 2.5, 0.07, 0.6, true);
+  if (near) for (let k = 0; k < 1; k++) burst(Math.random() * 2 * COLS - COLS, 0.25, -lane.r + Math.random() * 0.6 - 0.3, on ? TINT.sparks : [0xffffff, 0xfff3a0, 0x9fe86b], 3, 1.2, 2.5, 0.07, 0.6, true);
 }
 function updateWave(dt) {
   const w = spooky.wave;
@@ -2598,12 +2722,12 @@ function updateWave(dt) {
   w.t += dt;
   const reach = 0.5 + w.t * WAVE_SPEED;
   if (!mistWalls.length) mistWalls.push(mistWall(), mistWall());
-  MIST_MAT.color.setHex(spooky.on ? 0x9b5cff : 0xfff3c4);
+  MIST_MAT.color.setHex(TINT.mist[spooky.on ? 0 : 1]);
   MIST_MAT.opacity = clamp((26 - reach) / 10, 0, 1) * 0.9;   // fades as it rolls on out of sight
   mistTex.offset.x += dt * 0.12;
   mistWalls.forEach((m, i) => m.position.set(0, 1.25, -(w.row + (i ? -1 : 1) * reach)));
   if (reach < 14) {   // nightmare wisps boil up at the foot of the mist (only near the player, where it's seen)
-    const cols = spooky.on ? [0x6a2a9a, 0x3a1a5a, 0xb070ff, 0x1a0d26] : [0xfff3a0, 0xffffff, 0xbfe9ff];
+    const cols = spooky.on ? TINT.wisps : [0xfff3a0, 0xffffff, 0xbfe9ff];
     for (const side of [1, -1]) burst(Math.random() * (2 * COLS + 6) - COLS - 3, 0.12, -(w.row + side * reach) + Math.random() * 0.8 - 0.4, cols, 1, 0.5, 3.4, 0.14, 0.9, true);
   }
   let left = false;
@@ -2622,7 +2746,7 @@ function startSpooky(h, told = false) {   // told: the host said so, it wasn't o
   spooky.wave = { row: h.r, t: 0 };   // out from here
   if (GUEST && !told) { spooky.sure = game.time + 1.5; guestNet.send({ t: 'rf', r: h.r }); }   // the host turns the rest of the team's farm
   sfx.spookyWave();
-  burst(h.x, 0.6, h.z, [0x9b6bff, 0x6bff9b, 0xff8a1a, 0xffffff], 18, 2, 4, 0.1, 0.8);
+  burst(h.x, 0.6, h.z, TINT.start, 18, 2, 4, 0.1, 0.8);
 }
 function endSpooky() {
   spooky.on = false;
@@ -2654,42 +2778,172 @@ function updateSpooky(dt) {
     spooky.flower.position.y = Math.abs(Math.sin(game.time * 3)) * 0.12;
     const p = 0.5 + 0.5 * Math.sin(game.time * 4);   // the aura breathes
     for (const a of SPOOKY_AURA) a.mat.opacity = a.o * (0.55 + 0.45 * p);
+    if (WINTER && Math.random() < dt * 14) {   // glitter
+      spooky.flower.getWorldPosition(_t);
+      burst(_t.x + rand(-0.45, 0.45), _t.y + rand(0.3, 1.2), _t.z + rand(-0.2, 0.3), [0xffffff, 0x8fe0ff, 0xffe9a8], 1, 0.3, 0.9, 0.07, 0.6, true);
+    }
   }
-  const haunt = (spooky.on && road) || (jam.open && jamTrack() === 'spooky');   // the spooky farm, or the Spooky Farm Song on the Jam Stage
+  updateSnow();
+  const haunt = spooky.on && road ? SEASON.id : jam.open && jamTrack() !== 'farm' && jamTrack();   // the spooky farm (or winter), or its song on the Jam Stage
   if (music && music.haunted !== haunt) {   // the tune (and with it every hop and pad) goes to the spooky scale on the organ, and back
     music.setHaunted(haunt);
-    music.setKey(songKey(), haunt ? 'spooky' : songScale());   // your own key, in the spooky scale
+    music.setKey(songKey(), tuneScale());   // your own key, in the season's scale
   }
   ECTO_MAT.visible = spooky.k > 0;
-  BONE_PAD_MAT.visible = BLADE_MAT.visible = spooky.k > 0.5;
-  if (spooky.k > 0) {   // the ectoplasm glows and shimmers, and bubbles now and then
+  BONE_PAD_MAT.visible = spooky.k > 0.5;
+  BLADE_MAT.visible = !WINTER && spooky.k > 0.5;
+  if (spooky.k > 0 && WINTER) {   // the water goes glassy and pale, with frost sparkling off it
+    ECTO_MAT.opacity = (0.36 + 0.06 * Math.sin(game.time * 1.7)) * spooky.k;
+    ECTO_MAT.color.setHex(0xeaf9ff);
+  } else if (spooky.k > 0) {   // the ectoplasm glows and shimmers, and bubbles now and then
     ECTO_MAT.opacity = 0.96 * spooky.k;
     ECTO_MAT.color.setHSL(0.3 + 0.02 * Math.sin(game.time * 1.3), 1, 0.42 + 0.06 * Math.sin(game.time * 2.1)).multiplyScalar(1.5);   // yellow-green, and brighter than bright: it glows through the purple night
     if (spooky.k > 0.5 && Math.random() < dt * 8) {
       const wets = [...lanes.values()].filter(l => l.type === 'water' || l.type === 'pads');
-      if (wets.length) { const l = pick(wets); burst(rand(-COLS, COLS), -0.15, -l.r + rand(-0.3, 0.3), [0x9dff9a, 0x6bff7a, 0xe0ffd8], 3, 0.6, 2, 0.05, 0.7); }
+      if (wets.length) { const l = pick(wets); burst(rand(-COLS, COLS), -0.15, -l.r + rand(-0.3, 0.3), TINT.wet, 3, 0.6, 2, 0.05, 0.7); }
     }
   }
   const pill = $('spookyPill'), show = spooky.on && road;
   pill.hidden = !show;
-  if (show) { const s = Math.max(0, Math.ceil(spooky.t)); pill.textContent = t('spookyTime', { t: Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') }) + (eventOn() ? '  🎃 ' + pumpkins : ''); }
+  if (show) {
+    const s = Math.max(0, Math.ceil(spooky.t)), say = t(WINTER ? 'winterTime' : 'spookyTime', { t: Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') }) + '|' + (eventOn() ? pumpkins : '');
+    if (say !== pillSaid) {
+      pillSaid = say;
+      const [text, n] = say.split('|');
+      pill.textContent = text;
+      if (n) pill.insertAdjacentHTML('beforeend', ' ' + PUMPKIN_TAG_SVG + n);
+    }
+  }
+}
+let pillSaid = '';
+// Falling snow: thick and slow on the winter road, and on the farm while the event's on, a
+// light fall with a heavier flurry now and then. Made to cost next to nothing: it's one draw of
+// little round flakes that the graphics chip moves by itself (each falls through a box of air
+// that follows the view and wraps round), with fewer of them at lower Graphics settings.
+const SNOW_N = { high: 420, medium: 300, low: 190 };
+let snow = null;
+function updateSnow() {
+  if (!WINTER) return;
+  const road = game.where === 'road', k = road ? spooky.k : eventOn() && !lounge.on ? flurry(game.time) : 0;
+  if (!snow) {
+    if (!k) return;
+    const quad = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(), seeds = new Float32Array(SNOW_N.high * 4).map(() => Math.random());
+    g.index = quad.index;
+    g.setAttribute('position', quad.attributes.position);
+    g.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4));
+    snow = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { time: { value: 0 }, mid: { value: new THREE.Vector3() }, box: { value: new THREE.Vector3() }, size: { value: 0.1 } },
+      vertexShader: `
+        attribute vec4 seed;
+        uniform float time, size;
+        uniform vec3 mid, box;
+        varying vec2 q;
+        void main() {
+          q = position.xy * 2.0;
+          vec3 p = seed.xyz * box;
+          p.y = mod(p.y - time * mix(0.7, 1.5, seed.w), box.y);
+          p.x += sin(time * 0.7 + seed.w * 40.0) * 0.5 + time * 0.35;
+          p.z += cos(time * 0.5 + seed.w * 60.0) * 0.35;
+          vec2 from = mid.xz - box.xz * 0.5;
+          p.xz = from + mod(p.xz - from, box.xz);
+          vec4 v = viewMatrix * vec4(p, 1.0);
+          v.xy += position.xy * size * (0.55 + seed.w);
+          gl_Position = projectionMatrix * v;
+        }`,
+      fragmentShader: `
+        varying vec2 q;
+        void main() {
+          float d = dot(q, q);
+          if (d > 1.0) discard;
+          gl_FragColor = vec4(1.0, 1.0, 1.0, (1.0 - d * d) * 0.95);
+        }`,
+    }));
+    snow.frustumCulled = false;
+    snow.layers.set(GLOW_LAYER);
+    scene.add(snow);
+  }
+  snow.visible = k > 0.02;
+  if (!snow.visible) return;
+  const U = snow.material.uniforms;
+  snow.geometry.instanceCount = Math.round(SNOW_N[qualityLevel()] * Math.min(1, k));
+  U.time.value = game.time % 3600;
+  if (road) { const f = roadFocus(); U.mid.value.set(f.x, 0, f.z - 7); U.box.value.set(24, 9, 30); U.size.value = 0.1; }
+  else { U.mid.value.set(farm.group.position.x + farmCam.x, 0, farm.group.position.z + farmCam.z - 2); U.box.value.set(34, 9, 34); U.size.value = 0.13; }
+}
+function flurry(t) {   // how hard it's snowing on the farm: mostly lightly, then about once a minute it picks up for a while
+  const u = (t % 70) / 70, ease = (a, b) => { const x = clamp((u - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  return 0.3 + 0.7 * (ease(0.42, 0.55) - ease(0.74, 0.92));
+}
+// Snow lying on the farm. Painted into the models' own colours, once, as each is built, so it
+// costs nothing after that: white wherever something faces the sky, ice on the river and lakes.
+const FARM_ICE = (() => {
+  const m = new Map();
+  for (const [a, b] of [[0x5ccaf0, 0xa5dcf6], [0x4ab4e4, 0x8fcdf0], [0x8edcf6, 0xd9f3ff]]) { const c = new THREE.Color(a); m.set(colKey(c.r, c.g, c.b), new THREE.Color(b)); }
+  return m;
+})();
+// Which pieces, and how high up it starts to lie on them: nothing on the floors people use, or on what's already wintry.
+const SNOW_FROM = { pond: Infinity, rink: Infinity, xmastree: Infinity, cabin: Infinity, dancesquare: Infinity, swing: 1.4, stage: 1.7, sushi: 1.5, noticeboard: 2.1, campfire: Infinity, cauldron: Infinity };
+const _sn = new THREE.Matrix3(), _sc0 = new THREE.Color();
+function snowOver(root, from, ground = false) {
+  root.updateWorldMatrix(true, true);
+  root.traverse(o => {
+    if (!o.isMesh || o.material !== VMAT || o.geometry.userData.snowy) return;
+    o.geometry.userData.snowy = true;
+    const G = o.geometry.attributes, a = G.color.array, e = o.matrixWorld.elements, n = _sn.getNormalMatrix(o.matrixWorld).elements, base = farm.group.position.y;
+    for (let i = 0; i < G.position.count; i++) {
+      const j = i * 3, up = (n[1] * G.normal.getX(i) + n[4] * G.normal.getY(i) + n[7] * G.normal.getZ(i)) / Math.hypot(n[1], n[4], n[7]);
+      if (up < 0.24) continue;
+      const y = e[1] * G.position.getX(i) + e[5] * G.position.getY(i) + e[9] * G.position.getZ(i) + e[13] - base;
+      if (y < from) continue;
+      const ice = ground && FARM_ICE.get(colKey(a[j], a[j + 1], a[j + 2]));
+      if (ice) { a[j] = ice.r; a[j + 1] = ice.g; a[j + 2] = ice.b; continue; }
+      const flat = ground && y < 0.2, k = clamp((up - 0.24) / 0.56, 0, 1) * (flat ? a[j] > a[j + 1] * 1.15 ? 0.78 : 0.9 : 1), w = _sc0.setHex(flat ? 0xd9e6f8 : 0xf4f9ff);   // (a ploughed field shows through a little)
+      a[j] += (w.r - a[j]) * k; a[j + 1] += (w.g - a[j + 1]) * k; a[j + 2] += (w.b - a[j + 2]) * k;
+    }
+    G.color.needsUpdate = true;
+  });
+}
+const snowyFarm = () => WINTER && eventOn();
+let snowCheck = 0;
+function snowPieces(dt = 1) {   // anything new, rebuilt or upgraded gets its share (a glance about once a second)
+  if (!snowyFarm() || (snowCheck -= dt) > 0) return;
+  snowCheck = 0.8;
+  for (const p of Object.values(farm.pieces)) {
+    const from = SNOW_FROM[PIECES[p.id].copyOf || p.id] ?? 0.1;
+    if (from < 9) snowOver(p.group, from);
+  }
 }
 // ---------- the Pumpkin Harvest ----------
 // Until the end of November 8 (Pacific time), the spooky farm grows pumpkins: its
 // sunflowers come up as pumpkins, with more besides. 300 trade for the Pumpking; when
 // the harvest is over, any pumpkins left turn into sunflowers, one for one.
-const EVENT_END = Date.UTC(2026, 10, 9, 8);   // midnight at the end of Nov 8, PST (UTC-8)
 const PUMPKING_PRICE = 300, ORGAN_PRICE = 500, GOO_PRICE = 200;
 const GOO_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g stroke="#3a2442" stroke-width="2" stroke-linejoin="round"><ellipse cx="32" cy="40" rx="27" ry="15" fill="#5a4a3a"/><ellipse cx="32" cy="38" rx="23" ry="12" fill="#7dff5a"/></g><ellipse cx="25" cy="35" rx="9" ry="4" fill="#d8ffc8"/><g stroke="#3a2442" stroke-width="1.6" fill="#b8ff9a"><circle cx="40" cy="30" r="4"/><circle cx="46" cy="22" r="2.6"/><circle cx="36" cy="18" r="1.8"/></g><path d="M18 46q4 6 8 0" fill="none" stroke="#3fae2a" stroke-width="2.4" stroke-linecap="round"/></svg>');
-const eventOn = () => Date.now() < EVENT_END;
 const rowDice = (r, i) => { const x = Math.sin(game.seed * 0.0001 + r * 12.9898 + i * 78.233) * 43758.5453; return x - Math.floor(x); };   // the same on every friend's screen
-let pumpkins = store.get('bl-pumpkins', 0);
+let pumpkins = store.get(SEASON.purse, 0);   // the season's currency: pumpkins, or Candy Canes
 // Each one a little jack-o'-lantern: its carved face lit from inside, in a warm halo.
 let pumpkinGeo = null, pumpkinFace = null;
 const PUMPKIN_COIN_MAT = toon({ vertexColors: true, emissive: 0x7a3200 });
 const PUMPKIN_HALO_GEO = new THREE.SphereGeometry(0.36, 16, 12);
 const PUMPKIN_HALO_MAT = new THREE.MeshBasicMaterial({ color: 0xff9a2a, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending });
+// Winter's: a striped Candy Cane with a green bow, turning, in a rosy halo.
+const CANE_COIN_MAT = toon({ vertexColors: true, emissive: 0x4a1a20 });
+let caneHalo = null;
+function addCane(lane, c) {
+  pumpkinGeo ||= winter.caneGeo();
+  const m = new THREE.Mesh(pumpkinGeo, CANE_COIN_MAT), halo = new THREE.Sprite(caneHalo ||= new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0xff5a6e, transparent: true, opacity: 0.75, depthWrite: false }));
+  m.position.set(c, LANE_Y[lane.type], 0);
+  m.castShadow = true;
+  halo.position.y = 0.4;
+  halo.scale.setScalar(1.15);
+  halo.layers.set(GLOW_LAYER);
+  m.add(halo);
+  lane.group.add(m);
+  lane.coins.push({ c, m, pumpkin: true });
+}
 function addPumpkin(lane, c) {
+  if (WINTER) { addCane(lane, c); return; }
   if (!pumpkinGeo) {
     const v = new VB(0.6), f = new VB(0.6);
     v.ball(0.21, 0.17, 0.21, 0, 0.18, 0, PUMPKIN(0, 0));
@@ -2713,9 +2967,9 @@ function addPumpkin(lane, c) {
 function gainPumpkin(h) {
   pumpkins++;
   game.todayPk++;
-  store.set('bl-pumpkins', pumpkins);
+  store.set(SEASON.purse, pumpkins);
   sfx.pumpkin();
-  burst(h.x, 0.6, h.z, [0xff8a1a, 0xffb02a, 0x4f8a2f], 10, 1.5, 4, 0.08, 0.5);
+  burst(h.x, 0.6, h.z, TINT.coin, 10, 1.5, 4, 0.08, 0.5);
   markEvent();
 }
 function addSunflower(lane, c) {
@@ -2857,9 +3111,10 @@ function catchUp(lane, T) {
 const ECTO_GEO = new THREE.PlaneGeometry(2 * VIS + 2, 1);
 const ECTO_MAT = new THREE.MeshBasicMaterial({ color: 0x6bff7a, transparent: true, opacity: 0, depthWrite: false });
 // ...and its lily pads are bone: a pale disc with crossed bones on top, laid over each pad.
-const BONE_PAD_MAT = toon({ vertexColors: true, emissive: 0x4a4436 });   // a touch of glow, so they stay bone-pale in the purple night
+const BONE_PAD_MAT = toon({ vertexColors: true, emissive: WINTER ? 0x1a3040 : 0x4a4436 });   // a touch of glow, so they stay bone-pale in the purple night
 let bonePadGeo = null;
 function bonePad() {
+  if (WINTER) bonePadGeo ||= winter.floeGeo();   // (in winter, a floe of ice)
   if (!bonePadGeo) {
     const v = new VB(0.4), BONE = 0xeee4cf, BONE_D = 0xc9bd9f;
     v.cyl(0.37, 0.37, 0.05, 0, 0, 0, BONE);
@@ -2884,10 +3139,37 @@ const SPOOKY_GROUND = (() => {
     [0x8a5e3c, 0x302d38], [shade(0x8a5e3c, 0.72), shade(0x302d38, 0.72)], [0x6e4a2e, 0x46424f]]) m.set(key(new THREE.Color(a)), new THREE.Color(b));
   return m;
 })();
+// Winter's: fields under snow, the roads iced over, the dirt trodden to slush...
+const WINTER_GROUND = (() => {
+  const m = new Map(), key = c => colKey(c.r, c.g, c.b), pair = (a, b, k = 0.74) => [[a, b], [shade(a, k), shade(b, 0.8)]];
+  for (const [a, b] of [...pair(0xaee667, 0xeef4fd), ...pair(0xa2dc5c, 0xdfe9f7), [0x6cbf3f, 0xb4cbe8], [0x4f8f30, 0x9ab4d6],
+    ...pair(0xcfa66b, 0xd9cbc2, 0.72), [0xb58e58, 0xbda99c], [0x8a6c43, 0x968376],
+    ...pair(0xb86b45, 0xcf9a8c, 0.72), [0x9a5434, 0xae7466], [0x6e3c25, 0x865a50], [0x8f4f30, 0xa0685a],
+    ...pair(0x8a5e3c, 0xb09c92, 0.72), [0x6e4a2e, 0x94817a], ...pair(0xe9c46a, 0xf3e8cf), [0xd4a83f, 0xdcc78c], [0xa88430, 0xb09c6c],
+    ...pair(0x5f5c66, 0x8493b0, 0.72), ...pair(0x56c3ee, 0x8ed3f2), [0xd9c48a, 0xf4f8ff], [0x3fae49, 0xcfeaf6]]) m.set(key(new THREE.Color(a)), new THREE.Color(b));
+  return m;
+})();
+// ...and snow settles on whatever stands up from it, wherever it faces the sky: trees, bales, rocks, fences.
+const SNOW_IN = new THREE.Color(0xf7fbff), SNOW_OUT = new THREE.Color(0xcfdcf0);
+function snowGround(lane) {
+  const G = lane.static.geometry.attributes, a = G.color.array, base = lane.ground, pos = G.position, nor = G.normal;
+  for (let i = 0; i < pos.count; i++) {
+    const j = i * 3, to = WINTER_GROUND.get(colKey(base[j], base[j + 1], base[j + 2]));
+    let r = base[j], g = base[j + 1], b = base[j + 2];
+    if (to) { r = to.r; g = to.g; b = to.b; }
+    else if (pos.getY(i) > 0.05) {
+      const k = clamp((nor.getY(i) - 0.24) / 0.56, 0, 1), w = Math.abs(pos.getX(i)) <= COLS + 0.5 ? SNOW_IN : SNOW_OUT;
+      r += (w.r - r) * k; g += (w.g - g) * k; b += (w.b - b) * k;
+    }
+    a[j] = r; a[j + 1] = g; a[j + 2] = b;
+  }
+  G.color.needsUpdate = true;
+}
 function spookGround(lane, on) {
   const col = lane.static.geometry.attributes.color;
   if (on && !lane.ground) lane.ground = col.array.slice();   // the first time: keep its own colours
   if (!lane.ground) return;
+  if (on && WINTER) { snowGround(lane); return; }
   const a = col.array, base = lane.ground;
   for (let i = 0; i < a.length; i += 3) {
     const to = on && SPOOKY_GROUND.get(base[i].toFixed(3) + ',' + base[i + 1].toFixed(3) + ',' + base[i + 2].toFixed(3));
@@ -3081,7 +3363,7 @@ function buildLane(r) {
       vb.cone(0.035, 0.11, tx, 0.045, rand(-0.42, 0.42), Math.abs(tx) <= COLS + 0.5 ? 0x6cbf3f : 0x4f8f30);
     }
   }
-  if (type === 'grass' || type === 'forest' || type === 'pasture') {   // the spooky farm's glowing blades (off the row's own dice)
+  if (!WINTER && (type === 'grass' || type === 'forest' || type === 'pasture')) {   // the spooky farm's glowing blades (off the row's own dice)
     const bl = new VB(0.4);
     for (let i = 0; i < 16; i++) {
       const bx = Math.random() * 2 * VIS - VIS, bz = Math.random() * 0.84 - 0.42;
@@ -3112,7 +3394,7 @@ function removeLane(lane) {
 }
 
 function updateLane(lane, dt, time) {
-  if (lane.spooked) for (const m of lane.movers) if (m.kind === 'bull') demonBull(m, dt);
+  if (lane.spooked) for (const m of lane.movers) if (m.kind === 'bull') (WINTER ? snowBull : demonBull)(m, dt);
   if (lane.type === 'bull') return updateStampede(lane, dt);
   for (const m of lane.movers) {
     m.x += lane.dir * lane.speed * dt;
@@ -3130,11 +3412,11 @@ function updateLane(lane, dt, time) {
     } else if (m.kind === 'plane') {
       m.mesh.position.y = Math.sin(time * 3 + m.phase) * 0.05;
       if (Math.abs(m.x) < VIS && Math.random() < dt * 25) {
-        burst(m.x - lane.dir * 0.4, 0.5, -lane.r + rand(-0.5, 0.5), lane.spooked ? [0xb070ff, 0x9dff6a, 0xffd25a] : [0xf3f0d0, 0xdff5c8], 1, 0.4, 0.3, lane.spooked ? 0.12 : 0.2, 0.9, true);   // crop spray, or the witch's sparkles
+        burst(m.x - lane.dir * 0.4, 0.5, -lane.r + rand(-0.5, 0.5), lane.spooked ? TINT.spray : [0xf3f0d0, 0xdff5c8], 1, 0.4, 0.3, lane.spooked ? 0.12 : 0.2, 0.9, true);   // crop spray, or the witch's sparkles
       }
       m.buzz -= dt;
       if (m.buzz <= 0 && game.state === 'play' && crewNear(lane.r, m.x, 4, 9)) {
-        if (lane.spooked) { m.buzz = 2.5; sfx.cackle(); }   // the witch cackles as she swoops past
+        if (lane.spooked) { m.buzz = 2.5; if (WINTER) sfx.sleigh(); else sfx.cackle(); }   // the witch cackles as she swoops past (or Santa's bells ring)
         else { m.buzz = 0.45; sfx.buzz(); }
       }
     } else if (lane.type === 'water') {
@@ -3384,7 +3666,7 @@ function die(kind, mover, lane, h = P) {
   if (!h.remote) roadSend({ t: 'rd', k: h.key, kind, x: h.x, r: h.r, dir: lane?.dir || 1, type: lane?.type || 'grass' });
   h.alive = false;
   h.death = kind;
-  h.deathSay = !spooky.on ? kind : mover ? 'sp_' + spookyCulprit(mover) : kind === 'splash' || kind === 'swept' ? 'sp_slime' : kind;   // what the sign says: the spooky farm's creature, if that's what it was
+  h.deathSay = !spooky.on ? kind : mover ? (WINTER ? 'wn_' : 'sp_') + spookyCulprit(mover) : kind === 'splash' || kind === 'swept' ? (WINTER ? 'wn_ice' : 'sp_slime') : kind;   // what the sign says: the spooky farm's creature, if that's what it was
   h.deathT = 0;
   h.hop = null;
   h.queue = null;
@@ -3969,6 +4251,10 @@ const PIECES = {
   streetlamp: { build: buildStreetLamp, foot: [-0.25, 0.25, -0.25, 0.25], decor: true, price: 10, max: 10, bg: '#dbe6e0', icon: 0.68 },
   lantern: { build: buildLantern, foot: [-0.55, 0.55, -0.25, 0.25], decor: true, price: 10, max: 10, bg: '#f3e2c8', icon: 0.85 },
   campfire: { build: buildCampfire, foot: [-0.55, 0.55, -0.55, 0.55], decor: true, price: 50, max: 2, bg: '#ffd2b0' },
+  // Winter Wonderland, traded for Candy Canes
+  xmastree: { build: g => winter.buildXmasTree(g), foot: [-0.8, 0.8, -0.8, 0.95], decor: true, reward: true, icon: 0.8 },
+  cabin: { build: g => winter.buildCabin(g), foot: [-1.5, 1.85, -1.2, 1.6], decor: true, reward: true, icon: 0.62 },
+  rink: { build: g => winter.buildRink(g), foot: [-3.4, 3.4, -2.4, 3.05], block: [-3.15, 3.15, -2.15, 2.15], decor: true, reward: true, icon: 0.34 },
   // Earned, not bought (see Fishing Mastery). Hoppers can walk all over it: only the DJ's end is solid.
   dancesquare: { build: buildDanceSquare, foot: [-2.55, 2.55, -2.8, 2.25], block: [-1, 1, -2.7, -2.05], decor: true, reward: true },
 };
@@ -4038,6 +4324,7 @@ function buildFarm() {
   farm.group.add(farm.scenery);
   buildScenery();
   for (const id of Object.keys(PIECES)) if (!PIECES[id].onStage && (!PIECES[id].decor || ownedDecor.has(id))) addPiece(id);
+  snowPieces();
 }
 // Everything round the pieces: the ground, the fence along the front, the trees all
 // round, and the countryside. Built again when the farm grows.
@@ -4079,6 +4366,7 @@ function buildScenery() {
   }
   g.add(vb.mesh());
   g.add(buildLand());
+  if (snowyFarm()) snowOver(g, -Infinity, true);
 }
 const inPlot = (x, z) => { const P = forSale()?.plot; return !!P && x > P.x0 && x < P.x1 && z > P.z0 && z < P.z1; };
 // For the Farm Buildings card: a little fenced field with a sign.
@@ -4137,6 +4425,7 @@ function openLounge() {   // tap the barn (or hop up to it and press X): over to
   sfx.ensure();
   if (me.sit) standUp(me);
   if (me.groove) endGroove(me);
+  if (me.skate) return;
   if (Math.hypot(me.x - door[0], me.z - door[1]) < 0.6) { enterLounge(); return; }
   hopToward(me.key, door[0], door[1]);
   me.loungeGo = true;
@@ -4676,7 +4965,8 @@ function buildMailbox(g) {
 // the rest go in POSTERS too, each with its own draw().
 const POSTER_W = 512, POSTER_H = 384;
 const POSTERS = [
-  { until: EVENT_END, draw: drawHalloweenPoster, tap: () => openEvent(), lights: 'halloween' },
+  { until: EVENTS.spooky.until, draw: drawHalloweenPoster, tap: () => openEvent(), lights: 'halloween' },
+  { until: EVENTS.winter.until, draw: drawWinterPoster, tap: () => openEvent(), lights: 'winter' },
 ];
 const posterNow = () => POSTERS.find(p => Date.now() < p.until) || { until: Infinity, draw: drawWelcomePoster, tap: null };
 function timeLeft(until) {   // "7 days left", then "23 hours left", then "59 minutes left"
@@ -4751,9 +5041,13 @@ function drawHalloweenPoster(c, w, h, t0) {
   posterPumpkin(c, w - 70, h - 46, 28);
   posterText(c, t('notice.halloween'), w / 2, 112, 64, '#ff8a1a', w - 150, -0.04);
   posterText(c, t('event.title'), w / 2, 182, 34, '#b8ff9a', w - 170, 0.02);
-  posterPill(c, timeLeft(EVENT_END), w / 2, 262, 32, '#fff8ec', '#d24a8a');
+  posterPill(c, timeLeft(SEASON.until), w / 2, 262, 32, '#fff8ec', '#d24a8a');
   c.font = posterFont(20, 600); c.fillStyle = '#e9dcff'; c.textAlign = 'center';
   c.fillText(t('notice.tap'), w / 2, h - 34);
+}
+function drawWinterPoster(c, w, h, t0) {
+  winter.drawPoster(c, w, h, t0, { text: (s, x, y, px, fill, maxW, rot) => posterText(c, s, x, y, px, fill, maxW, rot), pill: (s, x, y, px, bg, fg) => posterPill(c, s, x, y, px, bg, fg), font: posterFont,
+    title: t('notice.winter'), sub: t('notice.winterSub'), left: timeLeft(SEASON.until), tap: t('notice.winterTap') });
 }
 function drawWelcomePoster(c, w, h) {
   const g = c.createLinearGradient(0, 0, 0, h);
@@ -4777,8 +5071,8 @@ function bulbGeos() {
   for (const s of [-1, 1]) for (const z of [-1, 1]) sk.ball(0.018, 0.02, 0.01, s * 0.025, 0.008, z * 0.06, 0x2a2033);   // eyes, on both faces
   return (halloweenBulbs = [p.geometry(), sp.geometry(), sk.geometry()]);
 }
-function boardLights(kind) {
-  const g = new THREE.Group(), geos = bulbGeos(), bulbs = [], pts = [];
+function boardLights(kind) {   // winter's are baubles, candy canes and stars
+  const g = new THREE.Group(), geos = kind === 'winter' ? winter.bulbGeos() : bulbGeos(), cols = kind === 'winter' ? [0xff4b5c, 0xffd9df, 0xffe066] : [0xff8a1a, 0xb070ff, 0xfff1c8], bulbs = [], pts = [];
   for (let i = 0; i <= 8; i++) pts.push([-1.02 + i * 0.255, 2.12 - Math.sin(i / 8 * Math.PI) * 0.05]);   // along the top, drooping a little
   for (let i = 1; i <= 4; i++) for (const s of [-1, 1]) pts.push([s * 1.04, 2.12 - i * 0.34]);           // and down each side
   const wire = new VB(0.4);
@@ -4790,7 +5084,7 @@ function boardLights(kind) {
     b.position.set(x, y - 0.05, -0.08);
     g.add(b);
     bulbs.push([b, i * 0.9]);
-    for (const z of [0.01, -0.17]) glowAt(g, x, y - 0.05, z, [0xff8a1a, 0xb070ff, 0xfff1c8][i % 3], 0.6);   // each bulb's own glow after dark, front and back
+    for (const z of [0.01, -0.17]) glowAt(g, x, y - 0.05, z, cols[i % 3], 0.6);   // each bulb's own glow after dark, front and back
   });
   g.userData.twinkle = t => { for (const [b, ph] of bulbs) b.scale.setScalar(1.3 * (0.88 + 0.14 * (0.5 + 0.5 * Math.sin(t * 3 + ph)))); };
   g.userData.kind = kind;
@@ -4816,7 +5110,7 @@ function buildNoticeboard(g) {
     if (back) poster.rotation.y = Math.PI;
     g.add(poster);
   }
-  const lights = boardLights('halloween');
+  const lights = boardLights(WINTER ? 'winter' : 'halloween');
   g.add(lights);
   farm.notice = { can, tex, at: 0, lights };
   drawNotice();
@@ -5779,7 +6073,7 @@ const dance = { beat: -1, next: 6, flip: 1 };
 // behind the decks. Either way the close-up camera comes round to watch, until you hop off.
 function goDance(w, at, x, z) {
   const dq = farm.pieces.dancesquare;
-  if (!w || !dq || decor.on || w.fishing || w.sit || w.flip) return;
+  if (!w || !dq || decor.on || w.fishing || w.sit || w.flip || w.skate) return;
   if (w.groove) endGroove(w);
   if (at === 'booth') [x, z] = pieceToFarm(dq, 0, -1.55);   // the front of the booth, then up and round behind it
   hopToward(w.key, x, z);
@@ -5814,7 +6108,7 @@ function endGroove(w) {
 }
 function leaveCloseUp() {   // the hop-off button, Space or Escape, A or B
   const me = walkerOf(myKey());
-  if (me?.groove) endGroove(me); else dismount(me);
+  if (me?.skate) endSkate(me); else if (me?.groove) endGroove(me); else dismount(me);
 }
 function updateDance(dt, t) {
   const p = farm.pieces.dancesquare;
@@ -5833,7 +6127,7 @@ function updateDance(dt, t) {
     const a = p.r * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
     for (const w of farm.walkers) {
       const dx = w.x - p.x, dz = w.z - p.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca;
-      if (Math.abs(lx) > 2.4 || Math.abs(lz) > 1.8 || w.leap || w.goal || w.sit || w.flip || w.fishing || w.show || w.swingGo || w.hidden || Math.hypot(w.tx - w.x, w.tz - w.z) > 0.1) continue;
+      if (Math.abs(lx) > 2.4 || Math.abs(lz) > 1.8 || w.leap || w.goal || w.sit || w.flip || w.fishing || w.show || w.swingGo || w.skate || w.hidden || Math.hypot(w.tx - w.x, w.tz - w.z) > 0.1) continue;
       w.hop = 0.4;
       w.face = p.r * Math.PI / 2 + Math.PI + dance.flip * 0.5;
     }
@@ -5844,7 +6138,7 @@ function updateDance(dt, t) {
   }
   if (GUEST || (dance.next -= dt) > 0) return;
   dance.next = rand(5, 12);
-  const free = farm.walkers.filter(w => !w.hidden && !w.leap && !w.goal && !w.sit && !w.flip && !w.fishing && !w.show && !w.swingGo && !playerMarks().some(([o]) => o === w));
+  const free = farm.walkers.filter(w => !w.hidden && !w.leap && !w.goal && !w.sit && !w.flip && !w.fishing && !w.show && !w.swingGo && !w.skate && !w.skateGo && !playerMarks().some(([o]) => o === w));
   const w = free[Math.floor(rnd() * free.length)];
   if (!w) return;
   const [x, z] = pieceToFarm(p, rand(-2, 2), rand(-1.5, 1.55));
@@ -5852,6 +6146,160 @@ function updateDance(dt, t) {
   w.tx = x; w.tz = z; w.dance = true;
   toGuests({ t: 'walk', k: w.key, x: w.x, z: w.z, tx: x, tz: z });
 }
+// ---------- the skating rink ----------
+// Up to six hoppers at a time glide round the ice together, evenly spaced (slot 0 to 5), leaning
+// into the turns. Tap the rink, hop up to it and press X, or just hop onto the ice, and yours
+// joins in with the close-up camera; a tap or a hop is a spinning jump, and back (or the hop-off
+// button) steps off. Farm hoppers come and go, and make room when a player wants on. Like the
+// swing, a guest says they're on and the host tells everyone (it has the last word on slots).
+const SKATERS = 6, rink = { next: 5 };
+const rinkDoor = () => pieceToFarm(farm.pieces.rink, 0, 2.7);
+function onIce(x, z) {
+  const p = farm.pieces.rink;
+  if (!p) return false;
+  const [a, b, c, d] = worldRect(PIECES.rink.block, p.x, p.z, p.r);
+  return x > a - 0.25 && x < b + 0.25 && z > c - 0.25 && z < d + 0.25;
+}
+function freeIce(w) {
+  const used = farm.walkers.filter(o => o !== w && o.skate).map(o => o.skate.slot);
+  return Array.from({ length: SKATERS }, (_, i) => i).find(i => !used.includes(i));
+}
+const canSkate = w => w && farm.pieces.rink && !decor.on && !w.hidden && !w.fishing && !w.sit && !w.flip && !w.skate && !w.inside && !w.band;
+function tellSkate(w, on, slot = w.skate?.slot || 0) {
+  const m = { t: 'skate', k: w.key, on, slot };
+  if (!GUEST) toGuests(m);
+  else if (w.key === myKey()) guestNet.send(m);
+}
+function goSkate(w) {   // over to the way on, then onto the ice
+  if (!canSkate(w)) return;
+  if (w.groove) endGroove(w);
+  const [x, z] = rinkDoor();
+  if (Math.hypot(w.x - x, w.z - z) < 0.5 || blockedAt(x, z)) { startSkate(w); return; }
+  hopToward(w.key, x, z);
+  w.skateGo = { x, z };
+}
+function startSkate(w, stay = Infinity) {   // false if the ice is full
+  w.skateGo = null;
+  if (!canSkate(w)) return false;
+  let slot = freeIce(w);
+  if (slot === undefined && aPlayer(w)) {   // full: a farm hopper gives up their place to a player
+    const o = farm.walkers.find(c => c.skate && !aPlayer(c));
+    if (o) { slot = o.skate.slot; if (GUEST) o.skate = null; else endSkate(o); }
+  }
+  if (slot === undefined) { if (w.key === myKey()) { sfx.bump(); bettySays(t('rinkFull')); } return false; }
+  iceOn(w, slot, stay);
+  tellSkate(w, true);
+  sfx.glide();
+  if (w.key === myKey()) {
+    document.body.classList.add('dancing');
+    $('swingOff').setAttribute('aria-label', t('rinkOffAria'));
+    $('swingHint').textContent = t('rinkHint');
+  }
+  return true;
+}
+function iceOn(w, slot, stay = Infinity) {
+  w.leap = w.goal = w.path = w.queued = null;
+  w.swingGo = false;
+  w.hop = 0;
+  w.skate = { slot, stay, k: 0, x0: w.x, z0: w.z, trick: 0 };
+}
+function offIce(w) {   // this screen's bits, however they came off
+  w.skate = null;
+  w.m.inner.rotation.set(0, 0, 0);
+  if (w.key !== myKey()) return;
+  document.body.classList.remove('dancing');
+  $('swingOff').setAttribute('aria-label', t('swingOffAria'));
+  $('swingHint').textContent = t('swingLook');
+}
+function endSkate(w) {   // off at the way on, or wherever's clear if something's in it
+  if (!w?.skate) return;
+  tellSkate(w, false);
+  offIce(w);
+  let [x, z] = farm.pieces.rink ? rinkDoor() : [w.x, w.z];
+  x += rand(-0.5, 0.5);
+  if (blockedAt(x, z)) { const at = { x: 0, z: 0 }; freeSpot(at); [x, z] = [at.x, at.z]; }
+  landLeap(w, x, z, 0.4, 0);
+  if (GUEST) guestNet.send({ t: 'leap', x, z, up: 0.4 }); else toGuests({ t: 'leap', k: w.key, x, z, up: 0.4, y: 0 });
+  w.wait = rand(2, 5);
+}
+function spinJump(w, told = false) {
+  if (!w?.skate || w.skate.trick > 0) return;
+  w.skate.trick = 0.8;
+  sfx.hop(w.id);
+  if (told) return;
+  const m = { t: 'spin', k: w.key };
+  if (!GUEST) toGuests(m); else if (w.key === myKey()) guestNet.send(m);
+}
+const _ice = new THREE.Vector3();
+function skatePose(w, dt, t) {
+  const p = farm.pieces.rink, S = w.skate;
+  if (!p) { offIce(w); w.y = 0; return; }
+  // round the oval, everyone at the same pace so nobody bumps, each on a slightly different line
+  const a = t * 0.62 + Math.sin(t * 0.31) * 0.35 + S.slot * Math.PI * 2 / SKATERS, q = 0.72 + 0.13 * Math.sin(a * 2 + S.slot * 2.1);
+  const [x, z] = pieceToFarm(p, Math.cos(a) * winter.RINK[0] * q, Math.sin(a) * winter.RINK[1] * q);
+  S.k = Math.min(1, S.k + dt * 1.6);
+  const e = S.k * S.k * (3 - 2 * S.k), nx = lerp(S.x0, x, e), nz = lerp(S.z0, z, e), dx = nx - w.x, dz = nz - w.z;
+  if (Math.hypot(dx, dz) > 0.0005) w.face = Math.atan2(-dx, -dz);
+  w.x = w.tx = nx; w.z = w.tz = nz;
+  const { inner, group, tails } = w.m, stride = Math.sin(t * 3.4 + S.slot * 1.7);
+  let spin = 0, up = 0;
+  if (S.trick > 0) {
+    S.trick = Math.max(0, S.trick - dt);
+    const u = 1 - S.trick / 0.8;
+    up = Math.sin(Math.PI * u) * 0.75;
+    spin = Math.PI * 4 * (u * u * (3 - 2 * u));
+    if (S.trick === 0) { group.getWorldPosition(_ice); burst(_ice.x, 0.12, _ice.z, [0xffffff, 0xd6f3ff], 8, 1.2, 2, 0.06, 0.5, true); sfx.glide(); }
+  } else if (Math.random() < dt * 1.5) { group.getWorldPosition(_ice); burst(_ice.x, 0.1, _ice.z, [0xffffff, 0xd6f3ff], 1, 0.5, 1, 0.045, 0.4, true); }
+  w.y = 0.07;
+  inner.position.y = lerp(0.35 * Math.sin(Math.PI * e) * (S.k < 1 ? 1 : 0), 0, 0) + up;   // a hop on to start with
+  inner.rotation.z = up ? 0 : 0.13 + stride * 0.09;   // leaning into the turn, foot to foot
+  inner.rotation.y = up ? 0 : stride * 0.16;
+  let da = w.face - (group.rotation.y - (S.spun || 0));
+  da = Math.atan2(Math.sin(da), Math.cos(da));
+  const turn = group.rotation.y - (S.spun || 0) + da * Math.min(1, dt * 9);
+  S.spun = spin;
+  group.rotation.y = turn + spin;
+  group.position.set(w.x, w.y, w.z);
+  for (const tl of tails) tl.rotation[tl.userData.axis || 'z'] = tl.userData.side * (stride * 0.16 + (up ? 0.5 : 0));
+  if ((S.stay -= dt) <= 0 && !GUEST) endSkate(w);
+}
+function updateRink(dt) {
+  const p = farm.pieces.rink, me = walkerOf(myKey());
+  if (me?.skate && (!p || decor.on || game.state !== 'farm')) endSkate(me);
+  if (!p || decor.on) return;
+  for (const w of farm.walkers) {   // arrived at the way on (or gave up on the way)
+    const G = w.skateGo;
+    if (!G || w.leap || w.goal || Math.hypot(w.tx - w.x, w.tz - w.z) > 0.1) continue;
+    w.skateGo = null;
+    if (Math.hypot(w.x - G.x, w.z - G.z) < 0.8) startSkate(w, G.stay);
+  }
+  if (GUEST || (rink.next -= dt) > 0) return;   // now and then a farm hopper fancies a skate (the host decides); there's always a place or two left
+  rink.next = rand(4, 11);
+  if (farm.walkers.filter(w => w.skate || w.skateGo).length >= SKATERS - 1) return;
+  const [x, z] = rinkDoor(), free = farm.walkers.filter(w => idleHopper(w) && pathClear(w.x, w.z, x, z)), w = free[Math.floor(rnd() * free.length)];
+  if (!w) return;
+  w.tx = x; w.tz = z;
+  w.skateGo = { x, z, stay: rand(18, 40) };
+  toGuests({ t: 'walk', k: w.key, x: w.x, z: w.z, tx: x, tz: z });
+}
+const idleHopper = w => !w.hidden && !w.leap && !w.goal && !w.sit && !w.flip && !w.fishing && !w.show && !w.swingGo && !w.skate && !w.skateGo && !w.band && !playerMarks().some(([o]) => o === w);
+function skateRemote(w, m) {   // someone else's device says they're on the ice, or off it
+  if (!w) return;
+  if (!m.on) { if (w.skate) offIce(w); return; }
+  let slot = clamp(m.slot | 0, 0, SKATERS - 1);
+  const o = farm.walkers.find(c => c !== w && c.skate?.slot === slot);
+  if (o && !GUEST) {   // the host sorts out a clash: a farm hopper steps off, or they get another place
+    if (!aPlayer(o)) endSkate(o);
+    else {
+      slot = freeIce(w);
+      if (slot === undefined) { const f = farm.walkers.find(c => c.skate && !aPlayer(c)); if (f) { slot = f.skate.slot; endSkate(f); } }
+    }
+  } else if (o) offIce(o);
+  if (slot === undefined) return false;
+  if (w.skate) w.skate.slot = slot; else iceOn(w, slot);
+  return slot;
+}
+
 // Chef Salmón, who runs the bar: a Spanish grizzly in his whites and tall hat, with a red
 // and gold neckerchief and a neat moustache.
 function buildChef(g) {
@@ -6322,8 +6770,8 @@ function fishModel(sp) {
   return { group: v.mesh() };
 }
 
-// Pond styles: the classic blue, and the Pumpkin Harvest's Glowing Goo.
-const POND_SKINS = ['classic', 'goo'];
+// Pond styles: the classic blue, the Pumpkin Harvest's Glowing Goo and Winter Wonderland's Ice Pond.
+const POND_SKINS = ['classic', 'goo', 'ice'];
 const GOO_GLOW_MAT = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1, 0.25).multiplyScalar(1.8) });   // the cauldron's brew, brighter than bright
 const GOO_MAT = new THREE.MeshBasicMaterial({ color: 0x6bff7a, transparent: true, opacity: 0.9, depthWrite: false });
 const pondSkins = () => ['classic', ...store.get('bl-pond-skins', [])].filter(s => POND_SKINS.includes(s));
@@ -6334,10 +6782,10 @@ function buildPond() {
   farm.fish = []; farm.ducks = [];
   const s = L >= POND_LOOKS.rim ? 1.3 : 1, rx = 1.7 * s, rz = 1.15 * s;
   farm.pondR = [rx, rz];
-  const v = new VB(0.6), goo = pondSkin() === 'goo';
-  v.add(prim('disc', () => new THREE.CylinderGeometry(1, 1, 0.1, 28)), goo ? 0x5a4a3a : 0xd9c48a, 0, -0.02, 0, 0, 0, 0, rx + 0.18, 1, rz + 0.18);   // sandy edge (or a slimy one)
-  v.add(prim('disc', () => new THREE.CylinderGeometry(1, 1, 0.1, 28)), goo ? 0x2f8a2a : 0x5ccaf0, 0, 0.0, 0, 0, 0, 0, rx, 1, rz);                   // water
-  if (!goo) v.add(prim('disc', () => new THREE.CylinderGeometry(1, 1, 0.1, 28)), 0x8edcf6, 0.2, 0.012, -0.15, 0, 0, 0, rx * 0.55, 1, rz * 0.4); // shine
+  const v = new VB(0.6), goo = pondSkin() === 'goo', ice = pondSkin() === 'ice';
+  v.add(prim('disc', () => new THREE.CylinderGeometry(1, 1, 0.1, 28)), goo ? 0x5a4a3a : ice ? 0xe9f2fd : 0xd9c48a, 0, -0.02, 0, 0, 0, 0, rx + 0.18, 1, rz + 0.18);   // sandy edge (or a slimy one)
+  v.add(prim('disc', () => new THREE.CylinderGeometry(1, 1, 0.1, 28)), goo ? 0x2f8a2a : ice ? 0x9fe0f7 : 0x5ccaf0, 0, 0.0, 0, 0, 0, 0, rx, 1, rz);                   // water
+  if (!goo) v.add(prim('disc', () => new THREE.CylinderGeometry(1, 1, 0.1, 28)), ice ? 0xc9f1fd : 0x8edcf6, 0.2, 0.012, -0.15, 0, 0, 0, rx * 0.55, 1, rz * 0.4); // shine
   else {   // Glowing Goo: a lit green surface over it, glowing in the dark and bubbling
     const s = new THREE.Mesh(prim('disc', () => new THREE.CylinderGeometry(1, 1, 0.1, 28)), GOO_MAT);
     s.scale.set(rx * 0.98, 0.2, rz * 0.98);
@@ -6347,6 +6795,8 @@ function buildPond() {
     farm.goo = s;
   }
   if (!goo) farm.goo = null;
+  const dockAt = Math.atan2(rz * 0.75, rx * 0.55);
+  farm.iceTick = ice ? winter.dressIcePond(g, v, rx, rz, a => L >= POND_LOOKS.dock && Math.abs(Math.atan2(Math.sin(a - dockAt), Math.cos(a - dockAt))) < 0.55) : null;   // (clear of the dock)
   for (const a of [2.4, 2.7, 3.0]) {                                          // reeds and cattails
     const x = Math.cos(a) * rx, z = Math.sin(a) * rz;
     v.cyl(0.015, 0.015, 0.6, x, 0.3, z, 0x4f8f30);
@@ -6404,6 +6854,7 @@ function updateFarm(dt) {
       burst(_fw.x, _fw.y, _fw.z, [0x9dff9a, 0x6bff7a, 0xe0ffd8], 3, 0.5, 1.5, 0.05, 0.6);
     }
   }
+  farm.iceTick?.(t);
   for (const f of farm.fish) {                     // swim in loops, now and then a little leap
     const a = f.ph + t * f.speed;
     f.jump -= dt;
@@ -6437,6 +6888,8 @@ function updateFarm(dt) {
   stageShows(dt);
   updateWalkers(dt, t);
   updateDance(dt, t);
+  updateRink(dt);
+  snowPieces(dt);
   loungeArrive();
 }
 
@@ -6464,7 +6917,7 @@ function stageShows(dt) {
   }
   if (!live || (show.next -= dt) > 0) return;
   show.next = rand(35, 75);
-  const idle = farm.walkers.filter(w => !w.hidden && !players.has(w) && !w.fishing && !w.leap && !w.goal && !w.show && !w.sit && !w.swingGo).sort(() => rnd() - 0.5);
+  const idle = farm.walkers.filter(w => !w.hidden && !players.has(w) && !w.fishing && !w.leap && !w.goal && !w.show && !w.sit && !w.swingGo && !w.skate && !w.skateGo).sort(() => rnd() - 0.5);
   if (idle.length < 2) return;
   const band = stageK() > 1 && idle.length >= 5 && rnd() < 0.5 ? 3 : idle.length >= 4 && rnd() < 0.4 ? 2 : 1;
   const perf = [[[-0.15, 0.1]], [[-0.45, 0.15], [0.2, 0.05]], [[-0.6, 0.15], [-0.05, 0.05], [0.55, 0.12]]][band - 1];
@@ -6602,9 +7055,19 @@ function addWalker(h, at, key = h.id) {
 function spawnWalkers() {
   for (const w of farm.walkers || []) { farm.group.remove(w.m.group); disposeHero(w.m); }
   farm.walkers = [];
-  for (const h of ownedHeroes()) addWalker(h);
+  for (const h of ownedHeroes()) if (wornBy(selfOf(h.id)) === h.id) addWalker(h);
   farm.markers ||= [];
   syncPlayerWalkers();
+}
+function dressUp() {   // whoever's changed outfit: the new look steps in where the old one stood
+  if (GUEST) return;
+  for (const h of HEROES) {
+    if (!h.outfitOf || !owned.has(h.id)) continue;
+    const want = wornBy(h.outfitOf), other = want === h.id ? h.outfitOf : h.id, old = walkerOf(other);
+    const at = old && [old.x, old.z];
+    if (old) removeWalker(old);
+    if (!walkerOf(want) && owned.has(want)) addWalker(HEROES.find(o => o.id === want), at);
+  }
 }
 function removeWalker(w) {
   stopFish(w.key);
@@ -6617,7 +7080,7 @@ function removeWalker(w) {
 function hideWalker(w, on) {
   w.hidden = on;
   w.m.group.visible = !on;
-  if (on) w.leap = w.goal = w.queued = null;
+  if (on) { w.leap = w.goal = w.queued = w.skateGo = null; if (w.skate) offIce(w); }
 }
 // Every friend playing (a phone in the room or a guest far away) gets a hopper of
 // their own on the farm, even the same one as someone else's: four Leaf Wishes is
@@ -6655,6 +7118,7 @@ function leapTo(w, x, z, crowd = true) {   // false (and a little bump in place)
   return ok;
 }
 function landLeap(w, x, z, up, y = null) {   // y: a height to land at (up onto the Jam Stage, or back down)
+  if (w.skate) { offIce(w); y ??= 0; }
   if (x !== w.x || z !== w.z) w.face = Math.atan2(-(x - w.x), -(z - w.z));
   w.hop = 0;
   w.leap = { x0: w.x, z0: w.z, x1: x, z1: z, t: 0, up, y0: w.y || 0, y1: y };
@@ -6666,15 +7130,19 @@ function farmHop(id, dx, dr) {
   if (!w || fishers.has(id) || w.flip) return;
   if (w.sit) { if (w.key === myKey()) dismount(w); else standUp(w); return; }   // on the swing: a hop gets off
   if (w.groove) { endGroove(w); return; }                                          // dancing: so does this
+  if (w.skate) { if (dr < 0) endSkate(w); else spinJump(w); return; }                // skating: a jump, or back for off
   w.swingGo = false;
+  w.skateGo = null;
+  if (!w.leap && onIce(w.x + dx * FARM_STEP, w.z - dr * FARM_STEP) && startSkate(w)) return;   // straight onto the ice
   if (w.leap) { w.queued = [dx, dr]; return; }   // pressed again mid-hop: go straight after this one
   w.goal = null;
   leapTo(w, w.x + dx * FARM_STEP, w.z - dr * FARM_STEP);
 }
 function hopToward(id, x, z) {   // a tap on the grass: hop over there, the long way round if need be
   const w = walkerOf(id);
-  if (!w) return;
+  if (!w || w.skate) return;
   w.swingGo = false;
+  w.skateGo = null;
   w.goal = { x, z };
   w.path = findPath(w.x, w.z, x, z);
   if (!w.leap) nextLeap(w);
@@ -6748,7 +7216,7 @@ function nextLeap(w) {
 // Sitting bends a hopper at the waist: while seated it wears a copy of its body with
 // everything below the hips swung forward, so its legs stick out over the front of
 // the seat. HIPS: where each one's legs meet its body (model units, before the 1.3 scale).
-const HIPS = { pumpking: 0.12, captain: 0.265, betty: 0.265, axolotl: 0.18, catstar: 0.235, leafwish: 0.2, tuko: 0.235, spider: 0.235, lyla: 0.24, carla: 0.15, siracha: 0.17, ribbit: 0.235, moonbun: 0.235 };   // (Carla's at her skirt's hem: the dress sits on the seat, legs out from under it)
+const HIPS = { santa: 0.24, rudolph: 0.23, bunnycap: 0.25, pumpking: 0.12, captain: 0.265, betty: 0.265, axolotl: 0.18, catstar: 0.235, leafwish: 0.2, tuko: 0.235, spider: 0.235, lyla: 0.24, carla: 0.15, siracha: 0.17, ribbit: 0.235, moonbun: 0.235 };   // (Carla's at her skirt's hem: the dress sits on the seat, legs out from under it)
 const TAIL_UP = -0.95;   // a low tail tips up and back over the back of the seat while sitting
 const SIT_BEND = 1.35;   // how far forward the legs swing (radians)
 const hipOf = w => (HIPS[w.id] ?? 0.22) * 1.3;
@@ -6829,7 +7297,7 @@ function goSwing(w, mine = false) {   // head for the front of the swing; false 
   farm.swingSitter = w;
   if (mine) {
     if (!GUEST) for (const o of farm.walkers) {   // anyone loitering in front of the swing wanders off
-      if (o === w || o.sit || o.fishing || o.show || playerMarks().some(([p]) => p === o) || Math.hypot(o.x - x, o.z - z) > 1.1) continue;
+      if (o === w || o.sit || o.skate || o.fishing || o.show || playerMarks().some(([p]) => p === o) || Math.hypot(o.x - x, o.z - z) > 1.1) continue;
       [o.tx, o.tz] = nextSpot(o);
       toGuests({ t: 'walk', k: o.key, x: o.x, z: o.z, tx: o.tx, tz: o.tz });
     }
@@ -6957,6 +7425,7 @@ function setSwingView(pitch, zoom) {
 function closeShot(me) {
   const sp = farm.pieces.swing, dq = farm.pieces.dancesquare;
   if ((me?.sit || me?.flip) && sp) return { kind: 'swing', p: sp, x: sp.x, z: sp.z, y: 1.15, base: 0.75, d: 3.6, pitch: 0.12 };
+  if (me?.skate && farm.pieces.rink) { const p = farm.pieces.rink; return { kind: 'rink', p, x: lerp(p.x, me.x, 0.45), z: lerp(p.z, me.z, 0.45), y: 0.7, base: 0.6, d: 5.6, pitch: 0.34 }; }
   if (!me?.groove || !dq) return null;
   if (me.groove.at === 'booth') { const [x, z] = pieceToFarm(dq, 0, -2.35); return { kind: 'booth', p: dq, x, z, y: 0.95, base: 0.7, d: 3.3, pitch: 0.16 }; }
   return { kind: 'floor', p: dq, x: me.x, z: me.z, y: 0.7, base: 0.55, d: 4.4, pitch: 0.3 };
@@ -7054,12 +7523,13 @@ function nearUse(w, friend = false) {   // friend: another controller on this sc
   near(foot('pond'), 'fishPond', () => (GUEST || friend ? goFish(w.key, 'pad') : openPond()));
   near(foot('barn'), 'lounge', openLounge);
   if (!GUEST || farm.porch) near(foot('swing'), 'decor.swing', () => goSwing(w, !friend));
+  near(foot('rink'), 'decor.rink', () => goSkate(w));
   if (friend) return best;
   if (farm.stageBuilt || !GUEST) near(foot('stage'), 'jamStage', stageAct);
   if (GUEST) return best;
   near(foot('bunk'), 'bunkhouse', openBunk);
   near(foot('sushi'), 'sushiBar', openSushi);
-  if (posterNow().tap) near(foot('noticeboard'), 'event.title', () => { sfx.ensure(); posterNow().tap(); });
+  if (posterNow().tap) near(foot('noticeboard'), SEASON.str + '.title', () => { sfx.ensure(); posterNow().tap(); });
   const P = forSale()?.plot;
   if (P) near([P.x0, P.x1, P.z0, P.z1], 'moreLand', openLand);
   return best;
@@ -7091,6 +7561,7 @@ function updateWalkers(dt, t) {
     if (w.hidden) continue;
     if (w.sit) { sitPose(w, dt); continue; }
     if (w.flip) { flipPose(w, dt); continue; }
+    if (w.skate) { skatePose(w, dt, t); continue; }
     const { inner, group, tails } = w.m;
     const dx = w.tx - w.x, dz = w.tz - w.z, d = Math.hypot(dx, dz);
     let sway = Math.sin(t * 2.2 + w.ph) * 0.1;
@@ -7125,7 +7596,7 @@ function updateWalkers(dt, t) {
       inner.rotation.z = lerp(inner.rotation.z, 0, Math.min(1, dt * 10));
       if (w.show) showAct(w, t);
       else if (w.swingGo && !w.goal) sitDown(w);
-      else if (w.groove) {}   // dancing till you hop off
+      else if (w.groove || w.skateGo) {}   // dancing till you hop off (or about to skate)
       else if ((w.wait -= dt) <= 0) {
         if (w.fishing) w.wait = 1;
         else if (GUEST) w.wait = 1;   // on a friend's farm, the host decides where everyone wanders
@@ -7165,6 +7636,7 @@ function playerMarks() {
 // Called when arriving at the farm or picking a hopper: your hopper hops and turns to you.
 function placeFarmHero() {
   if (!farm.walkers) spawnWalkers();
+  dressUp();
   syncPlayerWalkers();   // the host's own hopper is back in sight if a friend had it
   const me = walkerOf(myKey());
   if (me) { me.hop = 0.5; me.face = Math.PI + 0.36; }
@@ -7616,6 +8088,7 @@ function farmPointerUp(e) {
     fishPtr = null;
     const f = fishers.get(myKey());
     if (f && fishDrag && !fishDrag.moved && e.type === 'pointerup') fishPress(f, true, 'tap');   // it was a tap: cast
+    if (!f && fishDrag && !fishDrag.moved && e.type === 'pointerup') spinJump(walkerOf(myKey()));   // (or, on the ice, a spinning jump)
     if (f) fishPress(f, false);
     fishDrag = null;
     return;
@@ -7658,6 +8131,7 @@ function tapFarm(x, y) {
     else { const [x, z] = pieceToFarm(dq, clamp(lx, -2, 2), clamp(lz, -1.5, 1.6)); goDance(me, 'floor', x, z); }
     return;
   }
+  if (farm.pieces.rink && hit(farm.pieces.rink.group)) { goSkate(me); return; }
   const pondHit = _ray.intersectObject(farm.pieces.pond.group, true)[0];
   if (pondHit && (GUEST || onDock(pondHit.point))) { goFish(myKey(), 'tap'); return; }
   if (GUEST && farm.stageBuilt && hit(farm.pieces.stage.group)) { openJam(); return; }   // a guest can jump on stage whenever they like
@@ -7955,7 +8429,7 @@ function renderPortraits() {
   // Head and shoulders of every hopper, for the button that picks your hopper: framed
   // like Betty Lou's, moved up or down by how much taller or shorter each one is.
   const built = HEROES.map(h => h.build()), tops = built.map(m => new THREE.Box3().setFromObject(m.group).max.y);
-  const LIFT = { catstar: -0.42, moonbun: -0.15 };   // springs and ears stand tall above the face
+  const LIFT = { catstar: -0.42, moonbun: -0.15, bunnycap: -0.3, rudolph: -0.2, santa: -0.06 };   // springs and ears stand tall above the face
   const heads = built.map((m, i) => { const d = tops[i] - tops[0] + (LIFT[HEROES[i].id] || 0); return shot({ build: () => m }, 160, 1.08 + d, 0.72, 0.74 + d); });
   const cards = HEROES.map(h => shot(h, 256, 0.8, 0.98));
   const decor = DECOR.map(id => shot({ build: () => { const group = new THREE.Group(); PIECES[id].build(group); group.scale.setScalar(PIECES[id].icon || 1); return { group }; } }, 256, 0.9, 1.1, null, -0.45));
@@ -7966,11 +8440,12 @@ function renderPortraits() {
     [farm[b.id], farm[b.flag]] = was;
     return { group };
   } }, 256, 1.0, 1.75, null, -0.45));
+  const season = Object.fromEntries((WINTER ? ['xmastree', 'cabin', 'rink'] : []).map(id => [id, shot({ build: () => { const group = new THREE.Group(); PIECES[id].build(group); group.scale.setScalar(PIECES[id].icon); return { group }; } }, 256, id === 'rink' ? 0.45 : 0.9, 1.15, null, -0.45)]));
   const fish = FISH.map(sp => shot({ build: () => fishModel(sp) }, 192, 0.5, 0.7, null, 0.35));
   const porch = shot({ build: () => { const group = new THREE.Group(); buildPorchSwing(group); group.scale.setScalar(PIECES.swing.icon); return { group }; } }, 256, 1.05, 1.25, null, -0.45);   // (taller, with its roof)
   r.dispose();
   r.forceContextLoss();
-  return { heads, cards, decor, builds, fish, porch };
+  return { heads, cards, decor, builds, fish, porch, season };
 }
 
 const shots = renderPortraits();
@@ -8031,6 +8506,7 @@ function pickHero(id) {
   if (GUEST) guestNet.send({ t: 'pick', hero: id });   // the host has the last word (another friend may have it)
   heroId = id;
   store.set('bl-hero', id);
+  if (!GUEST && HEROES.some(h => h.outfitOf === selfOf(id))) store.set('bl-wear', { ...store.get('bl-wear', {}), [selfOf(id)]: id });   // and that's what they'll wear from now on
   markHero();
   if (game.where === 'farm') placeFarmHero();   // show the new hopper in the yard straight away
   setTimeout(closeHeroes, 200);
@@ -8052,7 +8528,7 @@ function setPondSkin(s) {
   buildPond();
   sfx.place();
   farm.pond.getWorldPosition(_fw);
-  burst(_fw.x, 0.4, _fw.z, s === 'goo' ? [0x9dff9a, 0x6bff7a, 0xffffff] : [0xbfe9ff, 0xffffff, 0x5ccaf0], 18, 1.6, 4, 0.08, 0.7);
+  burst(_fw.x, 0.4, _fw.z, s === 'goo' ? [0x9dff9a, 0x6bff7a, 0xffffff] : s === 'ice' ? [0xffffff, 0xc9a8ff, 0x8fe4ff] : [0xbfe9ff, 0xffffff, 0x5ccaf0], 18, 1.6, 4, 0.08, 0.7);
   refreshPond();
 }
 function refreshPond() {
@@ -9177,6 +9653,7 @@ function enterDecor() {
   if (GUEST) return;
   if (game.state !== 'farm' || decor.on) return;
   if (farm.swingSitter?.sit) standUp(farm.swingSitter);   // everyone off the swing while things move
+  for (const w of farm.walkers) if (w.skate) endSkate(w);   // ...and off the ice
   endGroove(walkerOf(myKey()));
   closeHeroes(); closePond(); closeBunk(); closeBuilds(); closeSettings();
   stopAllFishing();
@@ -9348,7 +9825,7 @@ function useKey(n, sc) {
   store.set('bl-key', n);   // farm settings: the guests on this farm hear it too
   store.set('bl-scale', sc);
   sfx.ensure();
-  const tuneSc = music?.haunted ? 'spooky' : sc;   // on the spooky farm the new key is spooky too
+  const tuneSc = music?.haunted ? tuneScale() : sc;   // on the spooky farm the new key is spooky too
   const tuneN = n;
   const wait = music?.setKey(tuneN, tuneSc) ?? 0;
   // Right as the tune changes key, your hopper sings up its chord: the root, third, fifth and octave.
@@ -9631,45 +10108,82 @@ function markEvent() {
   $('eventCount').textContent = pumpkins || '';
   if (eventOpen()) refreshEvent();
 }
-// The three things to trade for: tap one (its price is on its tag) and say yes to the question.
-const OFFERS = {
-  king: { said: 'event.have', price: () => PUMPKING_PRICE, have: () => owned.has('pumpking'), buy: () => tradePumpking() },
-  organ: { said: 'event.organHave', price: () => ORGAN_PRICE, have: () => organOwned(), buy: () => buyOrgan() },
-  goo: { said: 'event.gooHave', price: () => GOO_PRICE, have: () => pondSkins().includes('goo'), buy: () => buyGoo() },
+// What there is to trade for: tap one (its price is on its tag) and say yes to the question.
+// have: it's yours. buy: makes it so, and returns what to say about it. why: a reason you can't yet.
+const heroImg = id => shots.cards[HEROES.findIndex(h => h.id === id)];
+const pieceOffer = (id, price, bg) => ({
+  price: () => price, bg, img: () => shots.season[id], name: () => t('decor.' + id), have: () => ownedDecor.has(id),
+  why: () => findSpot(id, snap(farmCam.x), snap(farmCam.z - 1.4), 0) ? null : t(id === 'rink' ? 'winter.noRoomRink' : 'winter.noRoom'),
+  buy: () => tradePiece(id),
+});
+const heroOffer = (id, price, why) => ({ price: () => price, bg: HEROES.find(h => h.id === id).bg, cutout: true, img: () => heroImg(id), name: () => heroName(id), have: () => owned.has(id), why, buy: () => tradeHero(id) });
+const SEASON_OFFERS = {
+  spooky: {
+    king: { ...heroOffer('pumpking', PUMPKING_PRICE), said: 'event.have' },
+    organ: { price: () => ORGAN_PRICE, bg: '#e6dcff', img: () => ORGAN_ICON, name: () => t('event.organ'), have: () => organOwned(), said: 'event.organHave', buy: () => buyOrgan() },
+    goo: { price: () => GOO_PRICE, bg: '#d9f5d0', img: () => GOO_ICON, name: () => t('pondSkin.goo'), have: () => pondSkins().includes('goo'), said: 'event.gooHave', buy: () => buySkin('goo', 'event.gooDone') },
+  },
+  winter: {
+    bunny: { ...heroOffer('bunnycap', 1, () => owned.has('captain') ? null : t('winter.needCaptain')), said: 'winter.bunnyHave' },
+    rudolph: heroOffer('rudolph', 50),
+    xmastree: pieceOffer('xmastree', 100, '#d9f2de'),
+    ice: { price: () => 200, bg: '#d6f3ff', img: () => ICE_ICON, name: () => t('pondSkin.ice'), have: () => pondSkins().includes('ice'), said: 'winter.iceHave', buy: () => buySkin('ice', 'winter.iceDone') },
+    cabin: pieceOffer('cabin', 300, '#ffe6d6'),
+    rink: pieceOffer('rink', 500, '#dcecff'),
+    santa: heroOffer('santa', 1000),
+  },
 };
+const ICE_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g stroke="#3a2442" stroke-width="2" stroke-linejoin="round"><ellipse cx="32" cy="43" rx="28" ry="14" fill="#f4f8ff"/><ellipse cx="32" cy="42" rx="23" ry="10.5" fill="#9fe0f7"/><path d="M10 40l4-16 5 15z" fill="#c9a8ff"/><path d="M16 41l5-23 6 22z" fill="#8fe4ff"/><path d="M45 40l4-19 6 18z" fill="#ff9fe0"/><path d="M40 41l3-13 5 12z" fill="#8fffd8"/></g><ellipse cx="29" cy="40" rx="9" ry="3" fill="#e4f8ff"/><path d="M21 17Q33 27 49 20" fill="none" stroke="#3a2442" stroke-width="1.4"/><g stroke="#3a2442" stroke-width="1"><circle cx="28" cy="22" r="2.4" fill="#ffd23f"/><circle cx="35" cy="23.6" r="2.4" fill="#ff4b5c"/><circle cx="42" cy="22.6" r="2.4" fill="#5fe07a"/></g></svg>');
+const OFFERS = SEASON_OFFERS[SEASON.id];
+if (WINTER) {   // the event's button and counter wear a Candy Cane
+  const CANE = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke-linecap="round"><path d="M15 21.2V8.6a4.6 4.6 0 0 0-9.2 0v1.2" stroke="#3a2442" stroke-width="6.4"/><path d="M15 21.2V8.6a4.6 4.6 0 0 0-9.2 0v1.2" stroke="#fff" stroke-width="3.8"/><path d="M15 21.2V8.6a4.6 4.6 0 0 0-9.2 0v1.2" stroke="#e0323f" stroke-width="3.8" stroke-linecap="butt" stroke-dasharray="3.1 3.1"/></g></svg>';
+  $('eventBtn').querySelector('svg').outerHTML = CANE;
+  document.querySelector('#event .eventCount svg').outerHTML = CANE;
+}
+$('event').classList.add(SEASON.id);
+for (const el of document.querySelectorAll('[data-i18n="event.title"]')) el.dataset.i18n = SEASON.str + '.title';
+$('eventBtn').dataset.i18nAria = SEASON.str + '.title';
+$('eventOffers').replaceChildren(...Object.entries(OFFERS).map(([id, o]) => {
+  const c = document.createElement('button');
+  c.className = 'heroCard eventKing' + (o.cutout ? '' : ' eventOrganCard');
+  c.dataset.offer = id;
+  c.style.background = o.bg;
+  c.innerHTML = '<img alt=""><span class="heroName"></span><i class="tag"></i>';
+  if (o.cutout) c.firstElementChild.className = 'cutout';
+  return c;
+}));
 const PUMPKIN_TAG_SVG = $('eventBtn').querySelector('svg').outerHTML.replace('<svg ', '<svg class="flower" ');
 let eventAsking = null;   // the offer being asked about
-// The harvest's last reward: trade for all three and the Spooky Farm Song is yours, to jam to.
-const harvestDone = () => Object.values(OFFERS).every(o => o.have());
+// The event's last reward: trade for everything and its song is yours, to jam to.
+const seasonDone = (id = SEASON.id) => Object.values(SEASON_OFFERS[id]).every(o => o.have());
 const eventAsk = () => !$('eventAsk').hidden;
 function refreshEvent(msg) {
-  const i = HEROES.findIndex(h => h.id === 'pumpking');
-  $('eventSay').textContent = t('event.say', { n: PUMPKING_PRICE, m: ORGAN_PRICE, g: GOO_PRICE });
+  $('eventSay').textContent = ev('say', { n: PUMPKING_PRICE, m: ORGAN_PRICE, g: GOO_PRICE });
   $('eventN').textContent = pumpkins;
-  $('eventKing').src = shots.cards[i];
-  $('eventKingName').textContent = heroName('pumpking');
-  $('eventOrganImg').src = ORGAN_ICON;
-  $('eventGooImg').src = GOO_ICON;
   document.querySelectorAll('.eventOffers [data-offer]').forEach(c => {
     const o = OFFERS[c.dataset.offer], have = o.have(), tag = c.querySelector('.tag');
+    c.firstElementChild.src = o.img();
+    c.querySelector('.heroName').textContent = o.name();
     tag.className = 'tag ' + (have ? 'check' : 'cost');
     tag.innerHTML = have ? CHECK_SVG : PUMPKIN_TAG_SVG + `<span>${o.price()}</span>`;
     c.classList.toggle('short', !have && pumpkins < o.price());
     c.classList.toggle('asking', c.dataset.offer === eventAsking);
   });
-  $('eventEnds').textContent = t('event.ends', { date: new Date(EVENT_END - 60000).toLocaleString((LANGS.find(l => l.id === lang) || LANGS[0]).html, { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles', timeZoneName: 'short' }) });
+  $('eventEnds').textContent = ev('ends', { date: new Date(SEASON.until - 60000).toLocaleString((LANGS.find(l => l.id === lang) || LANGS[0]).html, { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles', timeZoneName: 'short' }) });
   $('eventNeed').textContent = msg ?? '';
-  const done = harvestDone(), r = $('eventReward');
-  r.textContent = done ? t('event.rewardHave') : t('event.reward', { n: Object.values(OFFERS).filter(o => o.have()).length });
+  const done = seasonDone(), r = $('eventReward');
+  r.textContent = done ? ev('rewardHave') : ev('reward', { all: Object.keys(OFFERS).length, n: Object.values(OFFERS).filter(o => o.have()).length });
   r.classList.toggle('done', done);
 }
 function askOffer(id) {
   const o = OFFERS[id];
   sfx.ensure();
-  if (o.have()) { closeAsk(); refreshEvent(t(o.said)); return; }
-  if (pumpkins < o.price()) { sfx.bump(); closeAsk(); refreshEvent(t('event.short', { n: o.price() - pumpkins, name: t('event.offer.' + id) })); return; }
+  if (o.have()) { closeAsk(); refreshEvent(o.said ? t(o.said) : t('winter.have', { name: o.name() })); return; }
+  if (pumpkins < o.price()) { sfx.bump(); closeAsk(); const n = o.price() - pumpkins; refreshEvent(ev(n === 1 && WINTER ? 'short1' : 'short', { n, name: ev('offer.' + id) })); return; }
+  const why = o.why?.();
+  if (why) { sfx.bump(); closeAsk(); refreshEvent(why); return; }
   eventAsking = id;
-  const [a, b] = t('event.ask', { name: t('event.offer.' + id), n: '' }).split('');   // "Trade [pumpkin] 300 for the Pumpking?"
+  const [a, b] = ev('ask', { name: ev('offer.' + id), n: '' }).split('');   // "Trade [pumpkin] 300 for the Pumpking?"
   $('eventAskText').replaceChildren(a, Object.assign(document.createElement('span'), { className: 'eventAskPrice', innerHTML: PUMPKIN_TAG_SVG + `<b>${o.price()}</b>` }), b ?? '');
   $('eventAsk').hidden = false;
   sfx.pick();
@@ -9680,12 +10194,16 @@ function closeAsk() {
   $('eventAsk').hidden = true;
 }
 function sayYes() {
-  const id = eventAsking, before = harvestDone();
+  const id = eventAsking, o = OFFERS[id], before = seasonDone();
   closeAsk();
-  if (!id) return;
-  OFFERS[id].buy();
-  if (!before && harvestDone()) {   // the third one: the song's unlocked, with the full organ and the ghosts
-    refreshEvent(t('event.songDone'));
+  if (!id || o.have() || pumpkins < o.price() || o.why?.()) return;
+  pumpkins -= o.price();
+  store.set(SEASON.purse, pumpkins);
+  const said = o.buy();
+  markEvent();
+  refreshEvent(said);
+  if (!before && seasonDone()) {   // the last one: the song's unlocked, with a flourish
+    refreshEvent(ev('songDone'));
     sfx.spookyWave();
   }
 }
@@ -9705,60 +10223,74 @@ function closeEvent() {
   $('event').classList.remove('show');
   game.picking = anyPanel();
 }
-function tradePumpking() {
-  if (owned.has('pumpking')) return;
-  if (pumpkins < PUMPKING_PRICE) return;
-  pumpkins -= PUMPKING_PRICE;
-  store.set('bl-pumpkins', pumpkins);
-  owned.add('pumpking');
+function tradeHero(id) {   // a new hopper (or outfit): they hop in, front and centre
+  const h = HEROES.find(x => x.id === id);
+  owned.add(id);
   store.set('bl-owned', [...owned].filter(x => !STARTERS.includes(x) && !SUP_HEROES.includes(x)));
-  heroGrid.querySelector('[data-id="pumpking"]').hidden = false;
-  const h = HEROES.find(x => x.id === 'pumpking'), w = addWalker(h, [0, 1.5]);   // he hops in, front and centre
+  heroGrid.querySelector(`[data-id="${id}"]`).hidden = false;
+  if (h.outfitOf) {   // straight into it
+    if (selfOf(heroId) === h.outfitOf) { heroId = id; store.set('bl-hero', id); markHero(); }
+    store.set('bl-wear', { ...store.get('bl-wear', {}), [h.outfitOf]: id });
+    dressUp();
+    syncPlayerWalkers();
+  }
+  const w = walkerOf(id) || addWalker(h, [0, 1.5]);
+  if (w.skate) endSkate(w);
+  if (w.key !== heroId && blockedAt(w.x, w.z)) freeSpot(w);
+  w.tx = w.x; w.tz = w.z;
   w.hop = 0.5;
   w.wait = 1.2;
+  lobbyAll();
   sfx.upgrade();
-  sfx.hop('pumpking');
+  sfx.hop(id);
   cheer(w.x, w.z);
-  markEvent();
-  refreshEvent(t('event.done'));
+  return id === 'pumpking' ? t('event.done') : h.outfitOf ? t('winter.bunnyDone') : t('movedIn', { name: heroName(id) });
 }
-function buyGoo() {
-  sfx.ensure();
-  if (pondSkins().includes('goo')) return;
-  if (pumpkins < GOO_PRICE) return;
-  pumpkins -= GOO_PRICE;
-  store.set('bl-pumpkins', pumpkins);
-  store.set('bl-pond-skins', [...new Set([...store.get('bl-pond-skins', []), 'goo'])]);
+function tradePiece(id) {   // onto the farm, and picked up ready to be put where you'd like it
+  ownedDecor.add(id);
+  store.set('bl-decor', [...ownedDecor]);
+  const p = addPiece(id, [snap(farmCam.x), snap(farmCam.z - 1.4), 0]);
+  saveLayout();
+  settleWalkers();
   sfx.upgrade();
-  setPondSkin('goo');   // straight in: the pond goes green
-  markEvent();
-  refreshEvent(t('event.gooDone'));
+  cheer(p.x, p.z);
+  if (seasonDone()) return t('winter.placed', { name: t('decor.' + id) });   // (the last trade stays to say what it's unlocked)
+  closeEvent();
+  enterDecor();
+  selectPiece(id);
+  focusPiece(p);
+  return t('winter.placed', { name: t('decor.' + id) });
+}
+function buySkin(id, say) {
+  sfx.ensure();
+  store.set('bl-pond-skins', [...new Set([...store.get('bl-pond-skins', []), id])]);
+  sfx.upgrade();
+  setPondSkin(id);   // straight in
+  return t(say);
 }
 function buyOrgan() {
   sfx.ensure();
-  if (organOwned()) return;
-  if (pumpkins < ORGAN_PRICE) return;
-  pumpkins -= ORGAN_PRICE;
-  store.set('bl-pumpkins', pumpkins);
   store.set('bl-organ', true);
   buildStage();
   sfx.upgrade();
   [0, 3, 7, 12].forEach((st, j) => sfx.hold('organ', scaleHz(0) * 2 ** (st / 12) / 2, 1, j * 0.12, 1.6 - j * 0.12));   // a big minor chord, Phantom-style
-  markEvent();
-  refreshEvent(t('event.organDone'));
+  return t('event.organDone');
 }
-// When the harvest is over: the pumpkins left over become sunflowers.
+// When an event is over, whatever's left in its purse becomes sunflowers (even if it ended a while ago).
 function settleEvent() {
-  if (eventOn() || GUEST || !pumpkins) return markEvent();
-  const n = pumpkins;
-  pumpkins = 0;
-  store.set('bl-pumpkins', 0);
-  game.coins += n;
-  store.set('bl-coins', game.coins);
-  hud();
-  const note = $('homeNote');
-  note.querySelector('span').textContent = t('event.cashed', { n });
-  note.hidden = false;
+  if (GUEST) return markEvent();
+  for (const E of Object.values(EVENTS)) {
+    const n = Date.now() < E.until ? 0 : store.get(E.purse, 0);
+    if (!n) continue;
+    store.set(E.purse, 0);
+    if (E === SEASON) pumpkins = 0;
+    game.coins += n;
+    store.set('bl-coins', game.coins);
+    hud();
+    const note = $('homeNote');
+    note.querySelector('span').textContent = t(E.str + '.cashed', { n });
+    note.hidden = false;
+  }
   markEvent();
 }
 $('eventBtn').addEventListener('click', () => { sfx.ensure(); openEvent(); });
@@ -10126,9 +10658,10 @@ function openJam() {
   else tellBand();
   syncStage();
 }
-// Jam tracks: what the band plays along to. The farm song, and (once the harvest's three are
-// all yours) the Spooky Farm Song: the farm tune on the spooky organ in your key's spooky scale.
-const JAM_TRACKS = [{ id: 'farm' }, { id: 'spooky', have: () => harvestDone() }];
+// Jam tracks: what the band plays along to. The farm song, and (once everything
+// from its event is yours) the Spooky Farm Song, the farm tune on the spooky organ in your key's
+// spooky scale, and the Winter Wonderland song, all sleigh bells and chimes.
+const JAM_TRACKS = [{ id: 'farm' }, { id: 'spooky', have: () => seasonDone('spooky') }, { id: 'winter', have: () => seasonDone('winter') }];
 const jamTrack = () => { const id = store.get('bl-jam-track', 'farm'); return JAM_TRACKS.find(k => k.id === id && (!k.have || k.have())) ? id : 'farm'; };
 function refreshJamTracks() {
   const list = JAM_TRACKS.filter(k => !k.have || k.have()), now = jamTrack();
@@ -10486,6 +11019,14 @@ function onPlayer(slot, m, direct = false) {
     if (w) { seatRemote(w, m); toGuests({ t: 'sit', k: w.key, on: !!m.on, seat: m.seat | 0 }, slot); }
     return;
   }
+  if (m.t === 'skate' || m.t === 'spin') {
+    const w = pl?.guest && game.where === 'farm' && farm.pieces.rink && walkerOf('p' + slot);
+    if (!w) return;
+    if (m.t === 'spin') { spinJump(w, true); toGuests({ t: 'spin', k: w.key }, slot); return; }
+    const at = skateRemote(w, m);
+    toGuests({ t: 'skate', k: w.key, on: !!m.on && at !== false, slot: at || 0 });   // to them as well: it may be another place, or the ice may be full
+    return;
+  }
   if (m.t === 'leap') {
     const w = pl?.guest && game.where === 'farm' && walkerOf('p' + slot);
     const x = clamp(+m.x, YARD.x0, YARD.x1), z = clamp(+m.z, YARD.z0, YARD.z1), up = clamp(+m.up || 0, 0, 0.5);
@@ -10592,7 +11133,7 @@ function takeSunflower(r, c, count, pumpkin = false) {   // someone picked one: 
   if (coin) {
     lane.group.remove(coin.m);
     lane.coins.splice(lane.coins.indexOf(coin), 1);
-    burst(c, 0.6, -r, pumpkin ? [0xff8a1a, 0xffb02a, 0x4f8a2f] : [0xffd23f, 0xffe680, 0xffffff], 10, 1.5, 4, 0.08, 0.5);
+    burst(c, 0.6, -r, pumpkin ? TINT.coin : [0xffd23f, 0xffe680, 0xffffff], 10, 1.5, 4, 0.08, 0.5);
     if (pumpkin) sfx.pumpkin(); else sfx.coin();
     if (!pumpkin) questAdd('flowers');   // a Buddy's pick counts toward the quest too, host or guest
   }
@@ -10600,7 +11141,7 @@ function takeSunflower(r, c, count, pumpkin = false) {   // someone picked one: 
   if (pumpkin) {
     pumpkins++;
     game.todayPk++;
-    store.set('bl-pumpkins', pumpkins);
+    store.set(SEASON.purse, pumpkins);
     markEvent();
     return;
   }
@@ -10615,7 +11156,7 @@ let roadBank = null;
 function bankTeam() {
   const now = { c: game.today, p: game.todayPk }, was = roadBank || now;
   roadBank = now;
-  for (const [k, n] of [['bl-coins', now.c - was.c], ['bl-pumpkins', now.p - was.p]]) {
+  for (const [k, n] of [['bl-coins', now.c - was.c], [SEASON.purse, now.p - was.p]]) {
     if (n <= 0) continue;
     try { localStorage.setItem(k, JSON.stringify((JSON.parse(localStorage.getItem(k)) || 0) + n)); } catch { /* private mode */ }
     onLocalSave?.();
@@ -10625,7 +11166,7 @@ function bankTeam() {
 const ownPurse = k => { try { return JSON.parse(localStorage.getItem(k)) || 0; } catch { return 0; } };
 function showOwnPurse(coins = 0, pumpks = 0) {
   game.coins = ownPurse('bl-coins') + coins;
-  pumpkins = ownPurse('bl-pumpkins') + pumpks;
+  pumpkins = ownPurse(SEASON.purse) + pumpks;
 }
 // Guest: the host keeps the team's spooky farm: when it turns and ends, and where the flower is.
 function followSpooky(m) {
@@ -11679,7 +12220,7 @@ function songStyle() {
   const song = store.get('bl-song', store.get('bl-dnb', false) ? 'dnb' : 'classic');   // (bl-dnb: from when there were only the two)
   return (GUEST || supporter) && SONGS.includes(song) ? song : 'classic';
 }
-function applySong() { music?.setStyle(songStyle()); music?.setKey(songKey(), music.haunted ? 'spooky' : songScale()); }
+function applySong() { music?.setStyle(songStyle()); music?.setKey(songKey(), tuneScale()); }
 function setSong(song) {
   store.set('bl-song', song);   // a farm setting: the guests on this farm hear it too
   applySong();
@@ -12113,9 +12654,15 @@ if (guestNet) {
     else if (m.t === 'sit') {
       if (m.k !== myKey()) seatRemote(walkerOf(m.k), m);
       else if (!m.on) standUp(walkerOf(m.k));   // (the host moved the swing)
+    } else if (m.t === 'skate') {
+      const w = walkerOf(m.k);
+      if (m.k !== myKey()) skateRemote(w, m);
+      else if (w?.skate) { if (m.on) w.skate.slot = m.slot | 0; else { offIce(w); [w.x, w.z] = rinkDoor(); w.tx = w.x; w.tz = w.z; w.y = 0; } }
+    } else if (m.t === 'spin') {
+      if (m.k !== myKey()) spinJump(walkerOf(m.k), true);
     } else if (m.t === 'walk') {
       const w = walkerOf(m.k);
-      if (w && !w.leap) { if (Math.hypot(w.x - m.x, w.z - m.z) > 0.6) { w.x = m.x; w.z = m.z; } w.tx = m.tx; w.tz = m.tz; }
+      if (w && !w.leap && !w.skate) { if (Math.hypot(w.x - m.x, w.z - m.z) > 0.6) { w.x = m.x; w.z = m.z; } w.tx = m.tx; w.tz = m.tz; }
     } else if (m.t === 'farm') {
       // Something new was bought, built or moved: start again on the new farm. Sunflowers just update.
       if (LOOKS.some(k => JSON.stringify(m.farm.keys[k] ?? null) !== JSON.stringify(guestKeys[k] ?? null))) { location.reload(); return; }
@@ -12143,4 +12690,4 @@ if (guestNet) {
   placeFarmHero();
   setHint();
 }
-if (new URLSearchParams(location.search).has('debug')) window.__hop = { lounge, showLoungeCard, party, peers, die, respawn, laneAt, P, game, lanes, move, step, pollPad, get camera() { return camera; }, farm, sfx, renderer, scene, watchFrames, autoQ, jam, fishers, FISH, songRhythm, goFish, landFish, rollFish, goSwing, standUp, walkerOf, swingCam, farmCam, offBeat, stageShow: show, shots, myKey, get music() { return music; }, farmTime(k) { farmTimeAt = k; }, farmLight, lamps, get tapHelp() { return tap; }, keyNow, pentHz, songKey, buyKey, setShopTab, setKeyScale, noteFreq, spooky, startSpooky, endSpooky, goRoad, lanes, spawnMover, settleEvent, addPumpkin, bonePad, buildPumpking, openJam, closeJam, layoutStage, syncTune, tuneSync, earLag, heardBeat, startDay, syncStage, showCount, stageCrew, onPlayer, assign, nearUse, pollPad, addPiece, trackPlayers, farmPlayers, buyPorch, shopPorch, openRewards, goDance, endGroove, leaveCloseUp, mastered, caughtOn, openMastery, refreshMastery, setDance, placeSquare, fishBook: () => fishBook, setBook: b => { fishBook = b; store.set(FISH_KEY, b); }, questAdd, questsToday, openQuests, rowDice, flipLane, startReel, reelGame, reelBeats, showCatch, sushi, dash, mealOf, feedSushi, openSushi, closeSushi, cookSushi, eatSushi, buySushi, startSushi, SUSHI, dropFlower, get pumpkins() { return pumpkins; }, get counting() { return counting; } };
+if (new URLSearchParams(location.search).has('debug')) window.__hop = { goSkate, endSkate, spinJump, rink, SEASON, winter, openEvent, askOffer, sayYes, plantSpooky, pickHero, lounge, showLoungeCard, party, peers, die, respawn, laneAt, P, game, lanes, move, step, pollPad, get camera() { return camera; }, farm, sfx, renderer, scene, watchFrames, autoQ, jam, fishers, FISH, songRhythm, goFish, landFish, rollFish, goSwing, standUp, walkerOf, swingCam, farmCam, offBeat, stageShow: show, shots, myKey, get music() { return music; }, get snow() { return snow; }, flurry, farmTime(k) { farmTimeAt = k; }, farmLight, lamps, get tapHelp() { return tap; }, keyNow, pentHz, songKey, buyKey, setShopTab, setKeyScale, noteFreq, spooky, startSpooky, endSpooky, goRoad, lanes, spawnMover, settleEvent, addPumpkin, bonePad, buildPumpking, openJam, closeJam, layoutStage, syncTune, tuneSync, earLag, heardBeat, startDay, syncStage, showCount, stageCrew, onPlayer, assign, nearUse, pollPad, addPiece, trackPlayers, farmPlayers, buyPorch, shopPorch, openRewards, goDance, endGroove, leaveCloseUp, mastered, caughtOn, openMastery, refreshMastery, setDance, placeSquare, fishBook: () => fishBook, setBook: b => { fishBook = b; store.set(FISH_KEY, b); }, questAdd, questsToday, openQuests, rowDice, flipLane, startReel, reelGame, reelBeats, showCatch, sushi, dash, mealOf, feedSushi, openSushi, closeSushi, cookSushi, eatSushi, buySushi, startSushi, SUSHI, dropFlower, get pumpkins() { return pumpkins; }, get counting() { return counting; } };

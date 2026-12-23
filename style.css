@@ -225,11 +225,21 @@ body.farm.decor #questBtn { display: none; }
 .eventAskText { margin: 0; font-size: 17px; font-weight: 700; text-align: center; }
 .eventAskPrice { display: inline-flex; align-items: center; gap: 2px; vertical-align: -5px; }
 .eventAskPrice .flower { width: 22px; height: 22px; }
-.eventGooCard { background: #d9f5d0; }
 .eventOffers .eventKing { width: 100px; }
 .eventOffers .eventKing img { max-width: 86px; }
 .eventOffers .eventOrganCard img { width: 66px; height: 66px; margin: 10px 0; }
 #event .panelFoot { gap: 7px; }
+/* Winter Wonderland has more to trade for: rows of smaller cards */
+#event.winter .pondPanel { max-width: 460px !important; }
+#event.winter .eventOffers { flex-wrap: wrap; gap: 4px 10px; }
+#event .eventOffers .tag span { background: none; border: 0; padding: 0; margin: 0; font-style: normal; }   /* (a card's own spans are name labels) */
+#event.winter .eventOffers .eventKing { width: 92px; padding: 11px 4px 6px; }
+#event.winter .eventOffers .eventKing img { max-width: 72px; margin-bottom: -4px; }
+#event.winter .eventOffers .eventOrganCard img { width: 72px; height: 72px; max-width: 72px; margin: 0 0 -4px; }
+#event.winter .eventOffers .heroName { font-size: 13px; line-height: 1.1; }
+#event.winter .eventReward { background: #24508f; color: #eaf5ff; }
+#event.winter .eventReward.done { background: #3fae49; color: #fff; }
+#spookyPill .flower { width: 20px; height: 20px; vertical-align: -4px; margin-left: 4px; }
 .eventEnds { margin: 0; font-size: 13px; opacity: .75; }
 #eventPrice[hidden] { display: none; }
 body.farm.decor #phonesBtn { display: none; }
@@ -773,7 +783,7 @@ body.lefty #camBtn { left: auto; right: calc(env(safe-area-inset-right) + 18px);
 .photoImg { display: block; max-width: 100%; max-height: max(110px, calc(100dvh - 290px));   /* the whole window on screen, no scrolling */
   width: auto; height: auto; margin: 0 auto; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink-soft); background: var(--cream-d); }
 #photoShare[hidden] { display: none; }
-#swingHint { position: fixed; left: 50%; translate: -50% 0; bottom: calc(env(safe-area-inset-bottom) + 118px); display: none; pointer-events: none; white-space: nowrap; }
+#swingHint { padding: 3px 14px 5px; position: fixed; left: 50%; translate: -50% 0; bottom: calc(env(safe-area-inset-bottom) + 118px); display: none; pointer-events: none; white-space: nowrap; }
 body.farm:is(.swinging, .dancing) #swingHint { display: block; }
 /* On the swing: one button to hop off, where Play usually is (mirrored for left hands) */
 #swingBar { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 18px); padding: 0 calc(env(safe-area-inset-right) + 18px) 0 calc(env(safe-area-inset-left) + 18px); display: none; justify-content: flex-end; pointer-events: none; }
@@ -1314,6 +1324,8 @@ body.pad .navFocus { outline: 4px solid var(--sky); outline-offset: 3px; }
   #event .eventOffers, #rewards #rewardGrid { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
   #rewardGrid { width: auto; padding-top: 0; }
   #event .bunkWho, #rewards .bunkWho { margin-bottom: 0; max-width: none; }
+  #event.winter .pondPanel { max-width: 780px !important; }
+  #event.winter .eventOffers { width: 400px; }
   /* Fishing Mastery: the songs side by side, as many to a row as fit */
   #mastery .pondPanel { max-width: 800px !important; }
   #masteryList { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: stretch; margin-bottom: 0; }
@@ -1357,6 +1369,7 @@ body.pad .navFocus { outline: 4px solid var(--sky); outline-offset: 3px; }
   :is(#quests, #event, #mastery, #support) .panelBody { padding-top: 4px; padding-bottom: 6px; }
   #event #eventSay { font-size: 13px; line-height: 1.25; }
   #event .panelBody { row-gap: 7px; }
+  #event.winter .eventOffers { width: 392px; }
 }
 
 /* ---------- phones on their side: short and wide ---------- */
@@ -1501,4 +1514,28 @@ body.pad .navFocus { outline: 4px solid var(--sky); outline-offset: 3px; }
   .loungeCard { left: auto; right: calc(env(safe-area-inset-right) + 16px); transform: none; width: min(380px, 46%); bottom: calc(env(safe-area-inset-bottom) + 12px); padding: 8px 12px 10px; }
   .loungeCard h2 { font-size: 18px; margin-bottom: 6px; }
   #loungeLeave { top: calc(env(safe-area-inset-top) + 10px); }
+}
+
+/* Winter Wonderland on a phone on its side: all seven on show, four and three */
+@media (orientation: landscape) and (max-height: 520px) {
+  #event.winter .panelBody { row-gap: 6px; column-gap: 14px; padding-top: 8px; }
+  #event.winter .panelBody > p { align-self: center; }
+  #event.winter .eventCount { font-size: 26px; }
+  #event.winter .eventCount svg { width: 32px; height: 32px; }
+  #event.winter .eventReward { font-size: 12.5px; padding: 6px 10px; line-height: 1.2; }
+  #event.winter .eventEnds { font-size: 12px; }
+  #event.winter .eventOffers { width: 346px; gap: 3px 8px; }
+  #event.winter .eventOffers .eventKing { width: 80px; padding: 7px 2px 5px; border-radius: 16px; }
+  #event.winter .eventOffers .eventKing img, #event.winter .eventOffers .eventOrganCard img { width: 52px; height: 52px; margin: 0 0 -3px; }
+  #event.winter .eventOffers .heroName { font-size: 11px; line-height: 1; padding: 2px 6px 3px; border-width: 2px; }
+  #event.winter .eventOffers .tag { height: 22px; border-width: 2px; top: -9px; right: -6px; }
+  #event.winter .eventOffers .tag.cost { font-size: 12px; }
+  #event.winter .eventOffers .tag.check { width: 22px; }
+  #event.winter .panelFoot { padding-top: 4px; }
+  #event.winter .eventAsk { display: flex; align-items: center; justify-content: center; gap: 14px; }
+  #event.winter .eventAsk[hidden] { display: none; }
+  #event.winter .eventAskText { font-size: 15px; }
+  #event.winter .eventAsk .buildActs { margin: 0; flex-wrap: nowrap; }
+  #event.winter .pondNeed { min-height: 0; margin: 0; }
+  #event.winter .pondNeed:empty { display: none; }
 }
