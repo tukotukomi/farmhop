@@ -441,6 +441,27 @@ export function createWinter(k) {
     wires.castShadow = false;
     g.add(wires);
   }
+  function starInto(v, s, y = 0) {   // a chunky five-pointed Christmas star
+    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 + Math.PI / 2; v.cone(0.085 * s, 0.24 * s, Math.cos(a) * 0.13 * s, y + Math.sin(a) * 0.13 * s, 0, 0xffd23f, 0, 0, a - Math.PI / 2); }
+    v.ball(0.115 * s, 0.115 * s, 0.08 * s, 0, y, 0, 0xffe066);
+  }
+  // Glowing stars on slender posts, turning slowly. v: the piece's own builder, for the posts. Returns their tick.
+  function starPosts(g, v, spots, h, r) {
+    const b = new VB(0.6);
+    starInto(b, 1);
+    const geo = b.geometry(), stars = spots.map(([x, z], i) => {
+      v.cyl(0.028, 0.04, h, x, h / 2, z, 0xf2f6ff);
+      v.cyl(0.085, 0.1, 0.05, x, 0.04, z, SNOW);
+      v.torus(0.045, 0.02, Math.PI * 2, x, h * 0.8, z, RED, Math.PI / 2, 0, 0);
+      const m = new THREE.Mesh(geo, k.GLOW_VMAT);
+      m.position.set(x, h + 0.2, z);
+      g.add(m);
+      k.glowAt(g, x, h + 0.2, z, 0xffdc6a, 1.35);
+      k.lamps.push({ o: m, r, s: 0.95, torch: true, ph: i * 1.7 });
+      return m;
+    });
+    return t => stars.forEach((m, i) => { m.rotation.y = Math.sin(t * 0.8 + i * 1.3) * 0.7; });
+  }
   function buildXmasTree(g) {   // a big snowy tree, lit from top to bottom, with presents under it
     const v = new VB(0.6), bulbs = bulbSet(g);
     v.cyl(0.62, 0.7, 0.07, 0, 0.02, 0, SNOW);
@@ -467,8 +488,7 @@ export function createWinter(k) {
     presentInto(v, 0.12, 0.03, 0.72, 0.22, 0.16, 0xffffff, RED, 0.15);
     g.add(v.mesh());
     const star = new VB(0.6);   // the star on top
-    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 + Math.PI / 2; star.cone(0.085, 0.24, Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0, 0xffd23f, 0, 0, a - Math.PI / 2); }
-    star.ball(0.115, 0.115, 0.08, 0, 0, 0, 0xffe066);
+    starInto(star, 1);
     const s = lit(star);
     s.position.y = 2.42;
     g.add(s);
@@ -537,8 +557,8 @@ export function createWinter(k) {
       }
     };
   }
-  // The skating rink: an oval of ice in a bank of snow, lamp posts at the corners strung with
-  // fairy lights round the back and sides, a little bench and a stack of spare skates. RINK: the ice's half-sizes.
+  // The skating rink: an oval of ice in a bank of snow, fairy lights set into the ice all round
+  // its edge, a glowing star on a post at each corner, a little bench and a stack of spare skates. RINK: the ice's half-sizes.
   const RINK = [2.95, 1.95];
   function buildRink(g) {
     const [RX, RZ] = RINK, v = new VB(0.5), disc = () => k.prim('disc48', () => new THREE.CylinderGeometry(1, 1, 0.1, 48));
@@ -557,13 +577,13 @@ export function createWinter(k) {
     }
     v.rbox(1.1, 0.03, 0.42, 0, 0.02, RZ + 0.32, 0xc0565a, 0.015);                   // a red mat at the way on
     const posts = [[-RX - 0.15, -RZ - 0.02], [RX + 0.15, -RZ - 0.02], [RX + 0.15, RZ + 0.02], [-RX - 0.15, RZ + 0.02]];
-    for (const [x, z] of posts) {
-      v.cyl(0.035, 0.05, 1.5, x, 0.75, z, 0x3a5a4a);
-      v.cyl(0.09, 0.09, 0.05, x, 0.05, z, 0x3a5a4a);
-      v.cone(0.13, 0.12, x, 1.76, z, SNOW);
-      v.ball(0.06, 0.05, 0.05, x - 0.05, 1.3, z + 0.05, RED);                       // a bow
-      v.ball(0.06, 0.05, 0.05, x + 0.05, 1.3, z + 0.05, RED);
+    const turn = starPosts(g, v, posts, 1.15, 2.7), edge = bulbSet(g), N = 48;
+    for (let i = 0; i < N; i++) {                                                  // the lights in the ice's edge
+      const a = i / N * Math.PI * 2, x = Math.cos(a) * (RX - 0.13), z = Math.sin(a) * (RZ - 0.13), c = BULBS[i % BULBS.length];
+      edge.add(x, 0.055, z, 0.055, c);
+      if (i % 3 === 0) k.glowAt(g, x, 0.09, z, c, 0.6);
     }
+    edge.done();
     v.rbox(0.9, 0.06, 0.26, -1.55, 0.3, RZ + 0.62, WOOD, 0.02);                     // the bench
     for (const s of [-1, 1]) v.rbox(0.06, 0.28, 0.22, -1.55 + s * 0.36, 0.14, RZ + 0.62, WOOD_D, 0.02);
     for (const [x, c] of [[-1.75, 0xffffff], [-1.45, RED]]) for (const d of [-0.055, 0.055]) {   // spare skates on it
@@ -572,22 +592,13 @@ export function createWinter(k) {
       v.rbox(0.014, 0.03, 0.2, x + d, 0.335, RZ + 0.62, 0xb8c4d4, 0.004);
     }
     g.add(v.mesh());
-    fairyLights(g, [posts[3], posts[0], posts[1], posts[2]].map(([x, z]) => [x, 1.6, z]), { per: 9, sag: 0.3, size: 0.055, glow: 0.6 });
-    const globes = new VB(0.6);                                                    // the lamps on the posts
-    for (const [x, z] of posts) globes.ball(0.1, 0.12, 0.1, x, 1.6, z, 0xffe9b0);
-    g.add(lit(globes));
-    posts.forEach(([x, z], i) => {
-      const m = new THREE.Object3D();
-      m.position.set(x, 1.6, z);
-      g.add(m);
-      k.glowAt(g, x, 1.6, z, 0xffd88a, 1.2);
-      k.lamps.push({ o: m, r: 2.7, s: 0.95, torch: true, ph: i * 1.7 });
-    });
-    return twinkle;
+    return t => { twinkle(t); turn(t); };
   }
   // The Ice Pond: the pond's edge banked in snow, crystals that glow in pastel colours all
-  // round it, and fairy lights strung from one to the next. (v: the pond's own builder.)
-  function dressIcePond(g, v, rx, rz, clear) {
+  // round it, fairy lights strung from one to the next, and glowing stars in place of its
+  // torches (at: their angles). (v: the pond's own builder.)
+  function dressIcePond(g, v, rx, rz, at, clear) {
+    const turn = starPosts(g, v, at.map(a => [Math.cos(a) * (rx + 0.5), Math.sin(a) * (rz + 0.45)]), 0.95, 2.2);
     for (let i = 0; i < 30; i++) {
       const a = i / 30 * Math.PI * 2;
       v.ball(0.2, 0.1 + (i % 3) * 0.02, 0.17, Math.cos(a) * (rx + 0.16), 0.03, Math.sin(a) * (rz + 0.16), i % 2 ? SNOW : 0xe6f0fd, 0, -a, 0);
@@ -611,7 +622,7 @@ export function createWinter(k) {
     }
     g.add(lit(all));
     if (tips.length > 2) fairyLights(g, tips, { per: 4, sag: 0.16, size: 0.035, glow: 0, wire: 0xdfeaf8 });
-    return twinkle;
+    return t => { twinkle(t); turn(t); };
   }
 
   // The noticeboard's bulbs: a bauble, a candy cane and a star.

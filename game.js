@@ -6796,7 +6796,7 @@ function buildPond() {
   }
   if (!goo) farm.goo = null;
   const dockAt = Math.atan2(rz * 0.75, rx * 0.55);
-  farm.iceTick = ice ? winter.dressIcePond(g, v, rx, rz, a => L >= POND_LOOKS.dock && Math.abs(Math.atan2(Math.sin(a - dockAt), Math.cos(a - dockAt))) < 0.55) : null;   // (clear of the dock)
+  farm.iceTick = ice ? winter.dressIcePond(g, v, rx, rz, TORCH_AT, a => L >= POND_LOOKS.dock && Math.abs(Math.atan2(Math.sin(a - dockAt), Math.cos(a - dockAt))) < 0.55) : null;   // (clear of the dock)
   for (const a of [2.4, 2.7, 3.0]) {                                          // reeds and cattails
     const x = Math.cos(a) * rx, z = Math.sin(a) * rz;
     v.cyl(0.015, 0.015, 0.6, x, 0.3, z, 0x4f8f30);
@@ -6806,7 +6806,7 @@ function buildPond() {
     v.add(prim('pad', () => new THREE.CylinderGeometry(0.36, 0.36, 0.04, 16, 1, false, 0.5, Math.PI * 2 - 0.6)), 0x3fae49, Math.cos(a) * rx * r, 0.06, Math.sin(a) * rz * r, 0, a, 0, 0.6, 1, 0.6);
     v.ball(0.05, 0.04, 0.05, Math.cos(a) * rx * r + 0.05, 0.1, Math.sin(a) * rz * r, 0xff8fc8);
   }
-  for (const a of TORCH_AT) torch(g, Math.cos(a) * (rx + 0.5), Math.sin(a) * (rz + 0.45));
+  if (!ice) for (const a of TORCH_AT) torch(g, Math.cos(a) * (rx + 0.5), Math.sin(a) * (rz + 0.45));
   if (L >= POND_LOOKS.dock) {                                               // dock
     v.rbox(0.5, 0.06, 1.1, rx * 0.55, 0.12, rz * 0.75, 0xb88a5a, 0.02);
     for (const sx of [-1, 1]) v.cyl(0.04, 0.04, 0.3, rx * 0.55 + sx * 0.2, 0.0, rz * 0.35, 0x7a4f2c);
