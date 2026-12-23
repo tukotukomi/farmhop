@@ -4,7 +4,7 @@
 // the cells outside the playable strip are shaded darker, like Crossy Road.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { createMusic, songHit, chordArp, chordAt, SCALES, SONGS, inScale } from './music.js';
+import { createMusic, songHit, chordArp, chordAt, SCALES, SONGS, SEASONAL, inScale } from './music.js';
 import { STRINGS, LANGS } from './lang.js';
 import { joinFarm } from './guest.js';
 import { createAccount } from './account/tuko-account.js';
@@ -46,7 +46,7 @@ const heroName = id => t('heroes.' + id);
 // before anything reads a setting, wait for the host to send it (guest.js). The
 // farm's settings then come from the host and are only kept in memory, so this
 // device's own farm is never touched.
-const FARM_KEYS = ['bl-owned', 'bl-decor', 'bl-layout', 'bl-pond', 'bl-bunk', 'bl-stage', 'bl-sushibar', 'bl-porch', 'bl-dance', 'bl-coins', 'bl-top', 'bl-dnb', 'bl-song', 'bl-land', 'bl-wide', 'bl-ne', 'bl-nw', 'bl-key', 'bl-scale', 'bl-pumpkins', 'bl-canes', 'bl-wear', 'bl-cane-guitar', 'bl-organ', 'bl-pond-skins', 'bl-pond-skin'];
+const FARM_KEYS = ['bl-owned', 'bl-decor', 'bl-layout', 'bl-pond', 'bl-bunk', 'bl-stage', 'bl-sushibar', 'bl-porch', 'bl-dance', 'bl-coins', 'bl-top', 'bl-dnb', 'bl-song', 'bl-song-winter', 'bl-land', 'bl-wide', 'bl-ne', 'bl-nw', 'bl-key', 'bl-scale', 'bl-pumpkins', 'bl-canes', 'bl-wear', 'bl-cane-guitar', 'bl-organ', 'bl-pond-skins', 'bl-pond-skin'];
 const joinArgs = new URLSearchParams(location.hash.slice(1));
 const GUEST = /^[A-Za-z0-9_-]{22,64}$/.test(joinArgs.get('join') || '') ? joinArgs.get('join') : null;
 // A signed-in guest has a farm of their own to go back to.
@@ -1811,7 +1811,7 @@ let music = null;   // created with the audio context on the first tap
 // (music.js). Farm settings: guests hear the host's key. Every hopper sound follows
 // keyNow(), the key the tune is playing right now, so hops, pads and fishing notes
 // never clash with the music while it changes over.
-const tuneScale = () => music?.haunted === 'spooky' ? 'spooky' : music?.haunted ? 'major' : songScale();   // the season's own while it has the song: harmonic minor for Halloween, major for winter
+const tuneScale = () => music?.haunted === 'spooky' ? 'spooky' : music?.haunted || songStyle() === 'winter' ? 'major' : songScale();   // the season's own while it has the song: harmonic minor for Halloween, major for winter
 const SONG_KEYS = [['C', -2], ['Db', -1], ['D', 0], ['Eb', 1], ['E', 2], ['F', 3], ['Fs', 4], ['G', 5], ['Ab', -6], ['A', -5], ['Bb', -4], ['B', -3]];
 const KEY_PRICE = 50;
 const songKey = () => { const n = store.get('bl-key', 0); return SONG_KEYS.some(k => k[1] === n) ? n : 0; };
@@ -1866,7 +1866,7 @@ const sfx = (() => {
       musicBus.connect(out);
       music = createMusic(ctx, musicBus);   // the sound button mutes both
       music.setStyle(songStyle());
-      music.setKey(songKey(), songScale());
+      music.setKey(songKey(), tuneScale());
       music.start();
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
@@ -5999,7 +5999,7 @@ function buildDjBooth(g) {
 }
 // Rows of tiles lit from the song itself: rings ripple out on the beat in the song's colours,
 // and the bass sets how bright they burn.
-const LED_SONGS = { classic: [0.12, 0.92], dnb: [0.46, 0.33], house: [0.9, 0.6], psy: [0.78, 0.3] };
+const LED_SONGS = { winter: [0.98, 0.36], classic: [0.12, 0.92], dnb: [0.46, 0.33], house: [0.9, 0.6], psy: [0.78, 0.3] };
 function buildLedFloor(g, w, d) {
   const cols = 12, rows = 9, tw = w / cols, td = d / rows, geo = new THREE.BoxGeometry(tw * 0.9, 0.03, td * 0.9);
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -8850,7 +8850,7 @@ function startReel(f) {
     el.className = 'note ' + (s % 4 === 0 ? 'quarter' : s % 2 ? 'sixteenth' : 'eighth');   // on the beat, on the .5, or on the .25 and .75: each its own look
     lane.append(el);
     const at = start + s * SIXTEENTH + (s % 2 ? h.swing * SIXTEENTH : 0);   // the tune swings its off-sixteenths
-    notes.push({ at, pos: h.pos + at - h.at, el, done: 0, arp: chordArp(from + s), chord: chordAt(from + s) });   // pos: its place in the song; arp: the chord's arpeggio there; done: 1 caught, -1 missed
+    notes.push({ at, pos: h.pos + at - h.at, el, done: 0, arp: chordArp(from + s, style), chord: chordAt(from + s) });   // pos: its place in the song; arp: the chord's arpeggio there; done: 1 caught, -1 missed
   }
   const fast = steps.some(s => s % 2) ? 2 : steps.some(s => s % 4) ? 3 : 4;   // closer notes: the lane shows fewer beats, so they spread out
   const k = (lvl - 1) / 8;
@@ -9177,7 +9177,7 @@ const SONG_BADGES = {   // each its own colour and its own shape
   psy: ['#a86bff', 'M12 12.5c1-1.6-1.8-2.6-2.8-.8-1.3 2.3 2 5.2 5 3.4 3.6-2.2 2.6-8-1.6-9.1-5.2-1.4-9.6 4-7.6 9 1.7 4.4 7.4 6 11 3.3'],
 };
 const badgeHtml = id => `<i class="songBadge" data-song="${id}" style="--c:${SONG_BADGES[id][0]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SONG_BADGES[id][1]}"/></svg></i>`;
-const catchSong = () => { if (music?.haunted) return null; const s = music ? music.style : songStyle(); return SONGS.includes(s) ? s : null; };   // (not the spooky organ: that one's seasonal)
+const catchSong = () => { if (music?.haunted) return null; const s = music ? music.style : songStyle(); return SONGS.includes(s) ? s : SEASONAL.includes(s) ? 'classic' : null; };   // (a seasonal song counts as Classic, so nobody's Mastery waits for it; the spooky organ doesn't count)
 const caughtOn = song => FISH.filter(sp => fishBook[sp.id]?.songs?.includes(song)).length;
 const mastered = song => caughtOn(song) === FISH.length;
 FISH.forEach((sp, i) => {
@@ -9833,7 +9833,7 @@ function useKey(n, sc) {
   store.set('bl-key', n);   // farm settings: the guests on this farm hear it too
   store.set('bl-scale', sc);
   sfx.ensure();
-  const tuneSc = music?.haunted ? tuneScale() : sc;   // on the spooky farm the new key is spooky too
+  const tuneSc = tuneScale();   // on the spooky farm the new key is spooky too
   const tuneN = n;
   const wait = music?.setKey(tuneN, tuneSc) ?? 0;
   // Right as the tune changes key, your hopper sings up its chord: the root, third, fifth and octave.
@@ -9852,7 +9852,7 @@ const keyMenu = $('keyMenu');
 const BLACK_KEYS = [1, 3, 6, 8, 10];   // the black keys (semitones above C): D♭ E♭ F♯ A♭ B♭
 let keyMenuScale = 'major';
 function showKeyBtn() {
-  const sc = songScale(), i = SONG_KEYS.findIndex(k => k[1] === songKey());
+  const sc = tuneScale() === 'major' ? 'major' : songScale(), i = SONG_KEYS.findIndex(k => k[1] === songKey());
   $('keyBtnName').textContent = keyGlyph(i, sc) + (sc === 'minor' ? 'm' : '');   // chord-chart style: D, Am
   $('keyBtn').setAttribute('aria-label', t('aria.keyBtn', { k: keyLabel(i, sc) }));
 }
@@ -10139,7 +10139,7 @@ const SEASON_OFFERS = {
     ice: { price: () => 200, bg: '#d6f3ff', img: () => ICE_ICON, name: () => t('pondSkin.ice'), have: () => pondSkins().includes('ice'), said: 'winter.iceHave', buy: () => buySkin('ice', 'winter.iceDone') },
     cabin: pieceOffer('cabin', 300, '#ffe6d6'),
     rink: pieceOffer('rink', 500, '#dcecff'),
-    santa: heroOffer('santa', 1000),
+    santa: { ...heroOffer('santa', 0), prize: true },   // not for sale: he moves in once everything else is yours
   },
 };
 const ICE_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g stroke="#3a2442" stroke-width="2" stroke-linejoin="round"><ellipse cx="32" cy="43" rx="28" ry="14" fill="#f4f8ff"/><ellipse cx="32" cy="42" rx="23" ry="10.5" fill="#9fe0f7"/><path d="M10 40l4-16 5 15z" fill="#c9a8ff"/><path d="M16 41l5-23 6 22z" fill="#8fe4ff"/><path d="M45 40l4-19 6 18z" fill="#ff9fe0"/><path d="M40 41l3-13 5 12z" fill="#8fffd8"/></g><ellipse cx="29" cy="40" rx="9" ry="3" fill="#e4f8ff"/><path d="M21 17Q33 27 49 20" fill="none" stroke="#3a2442" stroke-width="1.4"/><g stroke="#3a2442" stroke-width="1"><circle cx="28" cy="22" r="2.4" fill="#ffd23f"/><circle cx="35" cy="23.6" r="2.4" fill="#ff4b5c"/><circle cx="42" cy="22.6" r="2.4" fill="#5fe07a"/></g></svg>');
@@ -10164,8 +10164,16 @@ $('eventOffers').replaceChildren(...Object.entries(OFFERS).map(([id, o]) => {
 }));
 const PUMPKIN_TAG_SVG = $('eventBtn').querySelector('svg').outerHTML.replace('<svg ', '<svg class="flower" ');
 let eventAsking = null;   // the offer being asked about
-// The event's last reward: trade for everything and its song is yours, to jam to.
-const seasonDone = (id = SEASON.id) => Object.values(SEASON_OFFERS[id]).every(o => o.have());
+// The event's last reward, for trading for everything: the Spooky Farm Song to jam to, or Santa Claus.
+const toTrade = (id = SEASON.id) => Object.values(SEASON_OFFERS[id]).filter(o => !o.prize);
+const seasonDone = (id = SEASON.id) => toTrade(id).every(o => o.have());
+function givePrize() {   // everything's been traded for: the prize (Santa Claus) is on his way
+  const prize = Object.keys(OFFERS).find(id => OFFERS[id].prize);
+  if (GUEST || !prize || !eventOn() || !seasonDone() || OFFERS[prize].have()) return false;
+  tradeHero(prize);
+  markEvent();
+  return true;
+}
 const eventAsk = () => !$('eventAsk').hidden;
 function refreshEvent(msg) {
   $('eventSay').textContent = ev('say', { n: PUMPKING_PRICE, m: ORGAN_PRICE, g: GOO_PRICE });
@@ -10175,20 +10183,22 @@ function refreshEvent(msg) {
     c.firstElementChild.src = o.img();
     c.querySelector('.heroName').textContent = o.name();
     tag.className = 'tag ' + (have ? 'check' : 'cost');
-    tag.innerHTML = have ? CHECK_SVG : PUMPKIN_TAG_SVG + `<span>${o.price()}</span>`;
-    c.classList.toggle('short', !have && pumpkins < o.price());
+    tag.innerHTML = have ? CHECK_SVG : o.prize ? `<span>${toTrade().filter(x => x.have()).length}/${toTrade().length}</span>` : PUMPKIN_TAG_SVG + `<span>${o.price()}</span>`;
+    c.classList.toggle('prize', !!o.prize);
+    c.classList.toggle('short', !have && !o.prize && pumpkins < o.price());
     c.classList.toggle('asking', c.dataset.offer === eventAsking);
   });
   $('eventEnds').textContent = ev('ends', { date: new Date(SEASON.until - 60000).toLocaleString((LANGS.find(l => l.id === lang) || LANGS[0]).html, { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles', timeZoneName: 'short' }) });
   $('eventNeed').textContent = msg ?? '';
   const done = seasonDone(), r = $('eventReward');
-  r.textContent = done ? ev('rewardHave') : ev('reward', { all: Object.keys(OFFERS).length, n: Object.values(OFFERS).filter(o => o.have()).length });
+  r.textContent = done ? ev('rewardHave') : ev('reward', { all: toTrade().length, n: toTrade().filter(o => o.have()).length });
   r.classList.toggle('done', done);
 }
 function askOffer(id) {
   const o = OFFERS[id];
   sfx.ensure();
   if (o.have()) { closeAsk(); refreshEvent(o.said ? t(o.said) : t('winter.have', { name: o.name() })); return; }
+  if (o.prize) { sfx.bump(); closeAsk(); refreshEvent(ev('prizeAsk', { n: toTrade().filter(x => !x.have()).length })); return; }
   if (pumpkins < o.price()) { sfx.bump(); closeAsk(); const n = o.price() - pumpkins; refreshEvent(ev(n === 1 && WINTER ? 'short1' : 'short', { n, name: ev('offer.' + id) })); return; }
   const why = o.why?.();
   if (why) { sfx.bump(); closeAsk(); refreshEvent(why); return; }
@@ -10206,13 +10216,14 @@ function closeAsk() {
 function sayYes() {
   const id = eventAsking, o = OFFERS[id], before = seasonDone();
   closeAsk();
-  if (!id || o.have() || pumpkins < o.price() || o.why?.()) return;
+  if (!id || o.prize || o.have() || pumpkins < o.price() || o.why?.()) return;
   pumpkins -= o.price();
   store.set(SEASON.purse, pumpkins);
   const said = o.buy();
   markEvent();
   refreshEvent(said);
-  if (!before && seasonDone()) {   // the last one: the song's unlocked, with a flourish
+  if (!before && seasonDone()) {   // the last one: the reward, with a flourish
+    givePrize();
     refreshEvent(ev('songDone'));
     sfx.spookyWave();
   }
@@ -10224,7 +10235,7 @@ function openEvent() {
   if (GUEST || game.state !== 'farm') return;
   closeHeroes(); closePond(); closeBunk(); closeBuilds(); closeStage();
   closeAsk();
-  refreshEvent();
+  refreshEvent(givePrize() ? ev('songDone') : undefined);   // (or if they'd traded for it all already)
   $('event').classList.add('show');
   game.picking = true;
 }
@@ -10308,6 +10319,7 @@ function settleEvent() {
     note.querySelector('span').textContent = t(E.str + '.cashed', { n });
     note.hidden = false;
   }
+  if (music && music.style !== songStyle()) applySong();   // their own song back
   markEvent();
 }
 $('eventBtn').addEventListener('click', () => { sfx.ensure(); openEvent(); });
@@ -10691,8 +10703,8 @@ function openJam() {
 }
 // Jam tracks: what the band plays along to. The farm song, and (once everything
 // from its event is yours) the Spooky Farm Song, the farm tune on the spooky organ in your key's
-// spooky scale, and the Winter Wonderland song, all sleigh bells and chimes.
-const JAM_TRACKS = [{ id: 'farm' }, { id: 'spooky', have: () => seasonDone('spooky') }, { id: 'winter', have: () => seasonDone('winter') }];
+// spooky scale, and the Winter Wonderland song, all sleigh bells and chimes, which is everyone's.
+const JAM_TRACKS = [{ id: 'farm' }, { id: 'spooky', have: () => seasonDone('spooky') }, { id: 'winter', have: () => songStyle() !== 'winter' }];   // (when it's the farm song already, it isn't listed twice)
 const jamTrack = () => { const id = store.get('bl-jam-track', 'farm'); return JAM_TRACKS.find(k => k.id === id && (!k.have || k.have())) ? id : 'farm'; };
 function refreshJamTracks() {
   const list = JAM_TRACKS.filter(k => !k.have || k.have()), now = jamTrack();
@@ -11404,7 +11416,7 @@ function farmSnap(slot) {   // the farm's settings, which hopper they're playing
   for (const k of FARM_KEYS) { const v = store.get(k, null); if (v !== null) keys[k] = v; }
   keys['bl-hero'] = party.players.get(slot)?.hero || 'betty';
   if (supporter) keys['bl-owned'] = [...new Set([...(keys['bl-owned'] || []), ...SUP_HEROES])];   // a supporter's own hoppers live here too
-  keys['bl-song'] = songStyle();
+  keys['bl-song'] = keys['bl-song-winter'] = songStyle();
   return { keys, me: 'p' + slot, walkers: farm.walkers ? crewList() : [] };
 }
 const anyHero = id => HEROES.some(h => h.id === id);
@@ -11775,8 +11787,8 @@ function renderSettings() {
   $('supRow').hidden = !SUPPORT_URL;
   $('supBtn').hidden = supporter;
   $('supHave').hidden = !supporter;
-  $('songRow').hidden = !supporter || !!GUEST;   // on a friend's farm, the farm's song is theirs to pick
-  if (supporter && !GUEST) segment($('segSong'), t('sup.songs'), SONGS.indexOf(songStyle()), i => setSong(SONGS[i]));
+  $('songRow').hidden = !!GUEST;   // on a friend's farm, the farm's song is theirs to pick
+  if (!GUEST) segment($('segSong'), songList().map(songName), songList().indexOf(songStyle()), i => setSong(songList()[i]));
   const nav = document.body.classList.contains('pad') || document.body.classList.contains('keys');
   document.querySelectorAll('.setRow').forEach(r => r.classList.toggle('focus', nav && r.dataset.row === SET_ROWS[setFocus]));
 }
@@ -11891,7 +11903,7 @@ function settingsNav(dir) {
   else if (row === 'hand') setLefty(!lefty);
   else if (row === 'gfx') setGfx(GFX_CHOICES[(GFX_CHOICES.indexOf(gfx) + d + GFX_CHOICES.length) % GFX_CHOICES.length]);
   else if (row === 'acct') { if (!account.state.user) account.signIn().catch(accountError); }
-  else if (row === 'sup') { if (supporter && !GUEST) setSong(SONGS[(SONGS.indexOf(songStyle()) + 1) % SONGS.length]); else if (!supporter) openSupport(); }
+  else if (row === 'sup') { if (!GUEST && (supporter || d < 0)) { const l = songList(); setSong(l[(l.indexOf(songStyle()) + d + l.length) % l.length]); } else if (!supporter) openSupport(); }   // (not a supporter yet: left changes the song, right is the way to become one)
 }
 for (const [id, which] of [['volMusic', 'music'], ['volFx', 'fx']]) {
   $(id).addEventListener('input', e => {
@@ -12263,13 +12275,18 @@ if (guestNet) questAdd('visit');   // here, on a Buddy's farm
 // it? Their code, or the email they used on Ko-fi, brings it back.
 const supportOpen = () => $('support').classList.contains('show');
 let supTimer = null;
+// While Winter Wonderland's on, the song is chosen afresh (bl-song-winter), starting with its own:
+// everyone opens the game to it, can still change it, and has their old song back when it's over.
+function songSlot() { return WINTER && eventOn() ? 'bl-song-winter' : 'bl-song'; }   // (asked for while the game's still loading, so not a const)
+const songList = () => [...SEASONAL, ...(supporter ? SONGS : ['classic'])];   // what this player can choose from
+const songName = song => (SEASONAL.includes(song) ? t('track.' + song) : t('sup.songs')[SONGS.indexOf(song)]);
 function songStyle() {
-  const song = store.get('bl-song', store.get('bl-dnb', false) ? 'dnb' : 'classic');   // (bl-dnb: from when there were only the two)
-  return (GUEST || supporter) && SONGS.includes(song) ? song : 'classic';
+  const song = songSlot() === 'bl-song-winter' ? store.get('bl-song-winter', 'winter') : store.get('bl-song', store.get('bl-dnb', false) ? 'dnb' : 'classic');   // (bl-dnb: from when there were only the two)
+  return SEASONAL.includes(song) || ((GUEST || supporter) && SONGS.includes(song)) ? song : 'classic';
 }
-function applySong() { music?.setStyle(songStyle()); music?.setKey(songKey(), tuneScale()); }
+function applySong() { music?.setStyle(songStyle()); music?.setKey(songKey(), tuneScale()); showKeyBtn(); }   // (the winter song's always in a major key)
 function setSong(song) {
-  store.set('bl-song', song);   // a farm setting: the guests on this farm hear it too
+  store.set(songSlot(), song);   // a farm setting: the guests on this farm hear it too
   applySong();
   renderSettings();
 }
@@ -12737,4 +12754,4 @@ if (guestNet) {
   placeFarmHero();
   setHint();
 }
-if (new URLSearchParams(location.search).has('debug')) window.__hop = { setInst, playPad, letGoAll, jamModes, jamMode, goSkate, endSkate, spinJump, rink, SEASON, winter, openEvent, askOffer, sayYes, plantSpooky, pickHero, lounge, showLoungeCard, party, peers, die, respawn, laneAt, P, game, lanes, move, step, pollPad, get camera() { return camera; }, farm, sfx, renderer, scene, watchFrames, autoQ, jam, fishers, FISH, songRhythm, goFish, landFish, rollFish, goSwing, standUp, walkerOf, swingCam, farmCam, offBeat, stageShow: show, shots, myKey, get music() { return music; }, get snow() { return snow; }, flurry, farmTime(k) { farmTimeAt = k; }, farmLight, lamps, get tapHelp() { return tap; }, keyNow, pentHz, songKey, buyKey, setShopTab, setKeyScale, noteFreq, spooky, startSpooky, endSpooky, goRoad, lanes, spawnMover, settleEvent, addPumpkin, bonePad, buildPumpking, openJam, closeJam, layoutStage, syncTune, tuneSync, earLag, heardBeat, startDay, syncStage, showCount, stageCrew, onPlayer, assign, nearUse, pollPad, addPiece, trackPlayers, farmPlayers, buyPorch, shopPorch, openRewards, goDance, endGroove, leaveCloseUp, mastered, caughtOn, openMastery, refreshMastery, setDance, placeSquare, fishBook: () => fishBook, setBook: b => { fishBook = b; store.set(FISH_KEY, b); }, questAdd, questsToday, openQuests, rowDice, flipLane, startReel, reelGame, reelBeats, showCatch, sushi, dash, mealOf, feedSushi, openSushi, closeSushi, cookSushi, eatSushi, buySushi, startSushi, SUSHI, dropFlower, get pumpkins() { return pumpkins; }, get counting() { return counting; } };
+if (new URLSearchParams(location.search).has('debug')) window.__hop = { setInst, playPad, letGoAll, jamModes, jamMode, goSkate, endSkate, spinJump, rink, SEASON, winter, songStyle, songList, setSong, applySong, givePrize, openEvent, askOffer, sayYes, plantSpooky, pickHero, lounge, showLoungeCard, party, peers, die, respawn, laneAt, P, game, lanes, move, step, pollPad, get camera() { return camera; }, farm, sfx, renderer, scene, watchFrames, autoQ, jam, fishers, FISH, songRhythm, goFish, landFish, rollFish, goSwing, standUp, walkerOf, swingCam, farmCam, offBeat, stageShow: show, shots, myKey, get music() { return music; }, get snow() { return snow; }, flurry, farmTime(k) { farmTimeAt = k; }, farmLight, lamps, get tapHelp() { return tap; }, keyNow, pentHz, songKey, buyKey, setShopTab, setKeyScale, noteFreq, spooky, startSpooky, endSpooky, goRoad, lanes, spawnMover, settleEvent, addPumpkin, bonePad, buildPumpking, openJam, closeJam, layoutStage, syncTune, tuneSync, earLag, heardBeat, startDay, syncStage, showCount, stageCrew, onPlayer, assign, nearUse, pollPad, addPiece, trackPlayers, farmPlayers, buyPorch, shopPorch, openRewards, goDance, endGroove, leaveCloseUp, mastered, caughtOn, openMastery, refreshMastery, setDance, placeSquare, fishBook: () => fishBook, setBook: b => { fishBook = b; store.set(FISH_KEY, b); }, questAdd, questsToday, openQuests, rowDice, flipLane, startReel, reelGame, reelBeats, showCatch, sushi, dash, mealOf, feedSushi, openSushi, closeSushi, cookSushi, eatSushi, buySushi, startSushi, SUSHI, dropFlower, get pumpkins() { return pumpkins; }, get counting() { return counting; } };

@@ -240,6 +240,8 @@ body.farm.decor #questBtn { display: none; }
 #event.winter .eventOffers .eventKing img { max-width: 72px; margin-bottom: -4px; }
 #event.winter .eventOffers .eventOrganCard img { width: 72px; height: 72px; max-width: 72px; margin: 0 0 -4px; }
 #event.winter .eventOffers .heroName { font-size: 13px; line-height: 1.1; }
+#event.winter .eventOffers .prize { border-style: dashed; }
+#event.winter .eventOffers .prize:not(:has(.check)) .tag { background: #2f9a4a; color: #fff; padding: 0 9px; font-size: 14px; font-weight: 700; }
 #event.winter .eventReward { background: #24508f; color: #eaf5ff; }
 #event.winter .eventReward.done { background: #3fae49; color: #fff; }
 #spookyPill .flower { width: 20px; height: 20px; vertical-align: -4px; margin-left: 4px; }

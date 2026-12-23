@@ -11,8 +11,8 @@ export const UPDATES = [
     notes: [
       'Winter Wonderland is here until January 11! Find the glittering snowflake while you hop, and the road turns snowy for two minutes.',
       'Watch out for snowmen, penguins, polar bears, a charging mammoth and Santa’s sleigh.',
-      'A new winter song, with sleigh bells, wood blocks and chimes.',
-      'Pick up Candy Canes and trade them for Santa Claus, Comet, a Christmas Tree, an Ice Pond and Santa’s Cabin.',
+      'A new winter song for everyone, all sleigh bells and chimes. It’s playing on your farm now; change it in Settings if you like.',
+      'Pick up Candy Canes and trade them for Comet, a Christmas Tree, an Ice Pond, Santa’s Cabin and more. Get them all and Santa Claus moves in!',
       'The Skating Rink has room for six. Hop onto the ice, then tap for a spinning jump.',
       'Captain Awesome has a pink bunny suit. It costs one Candy Cane.',
       'The Candy Cane Guitar: 20 Candy Canes, and any hopper can jam on it.',
@@ -23,8 +23,8 @@ export const UPDATES = [
       notes: [
         '¡El País del invierno está aquí hasta el 11 de enero! Busca el copo de nieve reluciente mientras saltas y el camino se cubrirá de nieve durante dos minutos.',
         'Cuidado con los muñecos de nieve, los pingüinos, los osos polares, un mamut a la carga y el trineo de Papá Noel.',
-        'Una nueva canción de invierno, con cascabeles, cajas chinas y campanas.',
-        'Recoge bastones de caramelo y cámbialos por Papá Noel, Cometa, un árbol de Navidad, un Estanque helado y la Cabaña de Papá Noel.',
+        'Una nueva canción de invierno para todos, llena de cascabeles y campanas. Ya suena en tu granja; puedes cambiarla en Ajustes.',
+        'Recoge bastones de caramelo y cámbialos por Cometa, un árbol de Navidad, un Estanque helado, la Cabaña de Papá Noel y más. ¡Consíguelo todo y Papá Noel se mudará!',
         'En la Pista de patinaje caben seis. Salta al hielo y toca para hacer un salto con giro.',
         'El Capitán Genial tiene un traje de conejito rosa. Cuesta un bastón de caramelo.',
         'La Guitarra de caramelo: 20 bastones de caramelo, y cualquier saltarín puede tocarla.',
@@ -36,8 +36,8 @@ export const UPDATES = [
       notes: [
         '冬日奇境来了，直到 1 月 11 日！跳跃时找到闪闪发光的雪花，道路就会下两分钟的雪。',
         '小心雪人、企鹅、北极熊、横冲直撞的猛犸象，还有圣诞老人的雪橇。',
-        '全新的冬日歌曲，有雪橇铃、木鱼和钟琴。',
-        '收集拐杖糖，可以换圣诞老人、彗星、圣诞树、冰雪池塘和圣诞老人的小屋。',
+        '送给所有人的冬日新歌，满是雪橇铃和钟声。农场里已经在播放了，想换的话可以去设置里改。',
+        '收集拐杖糖，可以换彗星、圣诞树、冰雪池塘、圣诞老人的小屋等等。全部换到手，圣诞老人就会搬来！',
         '溜冰场能容纳六位。跳上冰面，再点一下就能旋转跳。',
         '超棒船长有一套粉色兔子装，只要一根拐杖糖。',
         '拐杖糖吉他：20 根拐杖糖，每个跳跳都能弹。',
