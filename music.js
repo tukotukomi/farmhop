@@ -151,6 +151,10 @@ const WINTER_TUNE_B = [
   [[0, 85, 4], [4, 83, 2], [6, 81, 2], [8, 79, 4], [12, 76, 4]],
 ];
 const WINTER_FORM = [[WINTER_A, WINTER_TUNE_A], [WINTER_A, WINTER_TUNE_A], [WINTER_B, WINTER_TUNE_B], [WINTER_A, WINTER_TUNE_A]];
+// The sleigh bells: a shake on every beat, and something fancier to finish every fourth bar
+// (X a full shake, x a light one). Shared with winterHit below.
+const WINTER_BELLS = ['X...X...X...X...', 'X...X...X...X.x.', 'X...X.x.X.xxX.x.'];
+const winterBells = i => WINTER_BELLS[i === 7 ? 2 : i === 3 ? 1 : 0];
 
 // The house and psy parts' patterns, a character per sixteenth: shared with songHit below.
 const HOUSE_RIM = '...x..x...x..x..', HOUSE_BASS = { 2: 0, 6: 0, 10: 0, 13: 7, 14: 12 };
@@ -198,10 +202,10 @@ function winterHit(step) {   // the same for Winter Wonderland (see playWinter)
   let d = 0;
   const hit = v => { if (!d || v < d) d = v; };
   if (WINTER_FORM[sec][1][i].some(n => n[0] === s)) hit(s % 2 ? 7 : s % 4 ? 4 : 3);   // the tune on the bells
-  if (s % 4 === 0) hit(s % 8 === 4 ? 2 : 1);                                          // the big shake of the sleigh bells on every beat
+  if (s % 4 === 0) hit(s % 8 === 4 ? 2 : 1);                                          // the sleigh bells' shake on every beat
   if (s % 4 === 2) hit(sec === 2 ? 5 : 3);                                            // the hooves and plucked strings off the beat (the celesta, in the bridge)
-  if (s % 8 === 3) hit(7);                                                            // the bells' skip
-  if (i % 4 === 3 && s > 8 && s % 2) hit(8);                                          // and their roll
+  if (winterBells(i)[s] === 'x') hit(s % 2 ? 7 : 3);                                  // and their fancier bars
+  if (i % 4 === 3 && (s === 13 || s === 15) && sec !== 2) hit(8);                     // the hooves' skip into the next
   return d;
 }
 // Winter's chords under each bar, as [root (a pitch class), third, fifth] in semitones above it.
@@ -616,16 +620,53 @@ export function createMusic(ctx, out) {
   }
   // Sleigh bells on the eighths, the horse's hooves on wood blocks, plucked strings on the
   // off-beats over a strolling bass, warm strings behind, and the tune on the bells.
+  // Sleigh bells: a strap of little brass bells, each its own pitch with a ring of clashing
+  // overtones. One shake knocks them all within a few hundredths of a second, then the pellets
+  // inside bounce back for a softer second knock and a last few stray tinkles. A few different
+  // shakes are worked out once, the first time they're wanted; after that each is a single sample.
+  let shakes = null, lastShake = 0;
+  function makeShakes() {
+    const sr = ctx.sampleRate, n = Math.floor(sr * 0.5), rnd = (a, b) => a + Math.random() * (b - a);
+    const strap = Array.from({ length: 14 }, (_, k) => 2350 * 1.062 ** (k + rnd(-0.3, 0.3)));   // about 2.3 to 5.2 kHz
+    return Array.from({ length: 4 }, () => {
+      const buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+      const knock = (f, at, vol) => {
+        for (const [ratio, amp, ring] of [[1, 1, 0.085], [1.47, 0.6, 0.06], [2.09, 0.45, 0.04], [2.56, 0.22, 0.025]]) {
+          const hz = f * ratio * rnd(0.996, 1.004);
+          if (hz > sr * 0.45 || hz > 13000) continue;
+          const w = 2 * Math.PI * hz / sr, r = Math.exp(-1 / (ring * rnd(0.8, 1.25) * sr)), c = 2 * r * Math.cos(w);   // a ringing sine, one multiply at a time
+          let y1 = 0, y2 = -vol * amp * Math.sin(w) / r;
+          for (let i = Math.floor(at * sr), end = Math.min(n, i + Math.floor(ring * 6 * sr)); i < end; i++) { const y = c * y1 - r * r * y2; d[i] += y; y2 = y1; y1 = y; }
+        }
+      };
+      for (const f of strap) {
+        knock(f, Math.abs(rnd(-0.014, 0.014)), rnd(0.6, 1));
+        knock(f, rnd(0.05, 0.085), rnd(0.2, 0.5));
+        if (Math.random() < 0.4) knock(f, rnd(0.1, 0.17), rnd(0.08, 0.2));
+      }
+      let top = 0;
+      for (const x of d) top = Math.max(top, Math.abs(x));
+      for (let i = 0; i < n; i++) d[i] *= Math.min(1, (n - i) / (sr * 0.05)) / top;
+      return buf;
+    });
+  }
+  function sleighBells(t, vol) {
+    shakes ||= makeShakes();
+    lastShake = (lastShake + 1 + Math.floor(Math.random() * (shakes.length - 1))) % shakes.length;   // never the same one twice running
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = shakes[lastShake];
+    src.playbackRate.value = 0.985 + Math.random() * 0.03;
+    g.gain.value = vol;
+    src.connect(g).connect(bus);
+    src.start(t);
+  }
   // On the snowy road itself (full) it swells: a drum on every beat with a brushed snare, a choir
   // over the strings, and the tune doubled an octave up on tiny bells.
   function playWinter(t, bar, s) {
     const full = haunted === 'winter';
     const sec = Math.floor(bar / 8), i = bar % 8, [prog, tune] = WINTER_FORM[sec], chord = prog[i].map(note), bridge = sec === 2;
-    // the sleigh bells, out in front all the way through: a big shake on every beat, a lighter one
-    // between, a skipping sixteenth before 2 and 4, and a long roll to finish every fourth bar
-    if (s % 4 === 0) { sleighBells(t, s % 8 === 4 ? 0.135 : 0.11); sleighBells(t + STEP * 0.5, 0.05); }
-    else if (s % 4 === 2) sleighBells(t, 0.08);
-    else if (s % 8 === 3 || (i % 4 === 3 && s > 8)) sleighBells(t, 0.055 + (i % 4 === 3 ? s * 0.004 : 0));
+    const shake = winterBells(i)[s];
+    if (shake !== '.') sleighBells(t, shake === 'x' ? 0.05 : s % 8 === 4 ? 0.1 : 0.085);
     if (!bridge) {   // clip-clop, clip-clop, and a skip into the next bar
       if (s % 4 === 0) woodblock(t, 1080, 0.085);
       if (s % 4 === 2) woodblock(t, 780, 0.06);
@@ -635,7 +676,6 @@ export function createMusic(ctx, out) {
     if (full) {
       if (s % 4 === 0 && s) kick(t, 0.17, 0.16);
       if (s === 4 || s === 12) noise(t, 0.1, 0.045, 'bandpass', 2600);
-      if (s % 2 === 1) sleighBells(t, 0.04);
       if (s === 0) for (const m of inRange(chord, 62, 78).slice(0, 4)) voice('organ', m, t, STEP * 16.2, 0.011, { attack: 0.22, cutoff: 2600, vibrato: 11, to: [bus, verbIn] });
     }
     if (s === 0) { voice('triangle', root, t, STEP * 5, 0.2); kick(t, 0.2, 0.16); }
