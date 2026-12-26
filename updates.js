@@ -6,6 +6,25 @@
 // This file is plain data: { date: 'YYYY-MM-DD', title, notes: [...], es: { title, notes }, zh: { title, notes } }.
 export const UPDATES = [
   {
+    date: '2026-12-25',
+    title: 'Meet Ollie',
+    notes: [
+      'New hopper: Ollie, a hippie astronaut with daisies on his space suit. Invite him from the Bunkhouse.',
+    ],
+    es: {
+      title: 'Conoce a Ollie',
+      notes: [
+        'Nuevo saltarín: Ollie, un astronauta hippie con margaritas en su traje espacial. Invítalo desde la cabaña.',
+      ],
+    },
+    zh: {
+      title: '认识奥利',
+      notes: [
+        '新伙伴：奥利，一位太空服上开着雏菊的嬉皮宇航员。去小木屋邀请他吧。',
+      ],
+    },
+  },
+  {
     date: '2026-12-23',
     title: 'Winter Wonderland',
     notes: [

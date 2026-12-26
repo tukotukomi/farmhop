@@ -1137,6 +1137,68 @@ function buildLyla() {   // Lyla: a grey American bulldog in a green onesie and 
   return finishHero(group, inner, [wobble(inner, t, 0, 0.26, 0.14, 1)]);
 }
 
+// Ollie, the fun by tuko astronaut: a retro space suit gone hippie. His mirrored visor stays shut,
+// so nobody has ever seen his face. He comes from Cosmic Ollie (bytuko.fun/cosmicollie, ollie.js
+// there); keep the copies in step.
+const OL = { SUIT: 0xfff1d8, SUIT_D: 0xecd6b0, ORANGE: 0xff8a3d, YEL: 0xffc93c, TEAL: 0x35b8a8, TEAL_D: 0x23897f, PINK: 0xff6fa8, PURPLE: 0x9b6bff, GOLD: 0xe8a92e, K: 0x3a2430, W: 0xffffff };
+const OL_DYE = [0xff7a4a, 0xffc93c, 0x5fcf8a, 0x3fb4e8, 0x9b6bff, 0xff6fa8];
+// a daisy lying flat on a surface that faces -z (dir -1) or +z (dir 1)
+function daisy(b, x, y, z, r, dir = -1, petal = OL.W) {
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.ball(r * 0.42, r * 0.42, r * 0.16, x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, z, petal); }
+  b.ball(r * 0.36, r * 0.36, r * 0.22, x, y, z + dir * r * 0.1, OL.YEL);
+}
+// the same daisy on a surface that faces sideways (s: -1 left, 1 right)
+function daisySide(b, s, x, y, z, r) {
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.ball(r * 0.18, r * 0.42, r * 0.42, x, y + Math.sin(a) * r * 0.62, z + Math.cos(a) * r * 0.62, OL.W); }
+  b.ball(r * 0.24, r * 0.36, r * 0.36, x + s * r * 0.1, y, z, OL.YEL);
+}
+// one leg: moon boot and flared bell-bottom, with the foot at (x, y)
+function ollieLeg(b, x, y, lean = 0) {
+  b.ball(0.078, 0.05, 0.11, x, y + 0.045, -0.03, OL.ORANGE).ball(0.082, 0.02, 0.114, x, y + 0.015, -0.03, OL.K);
+  const cx = x - Math.sin(lean) * 0.07;
+  b.cyl(0.058, 0.108, 0.15, cx, y + 0.145, 0, (px, py, pz) => OL_DYE[((Math.floor(Math.atan2(pz, px - cx) / Math.PI * 5 + 10.2) % 6) + 6) % 6], 0, 0, lean);   // rainbow stripes down the flare
+  b.torus(0.1, 0.016, Math.PI * 2, x, y + 0.08, 0, OL.SUIT, Math.PI / 2, 0, 0);
+}
+function ollieBody(b, y = 0.36) {
+  // the tie-dye: a rainbow swirl that starts at his heart
+  b.hiBall(0.18, 0.18, 0.15, 0, y, 0, (px, py) => { const dx = px + 0.03, dy = py - y - 0.03, s = Math.atan2(dy, dx) / (Math.PI * 2) + Math.hypot(dx, dy) * 5.5; return OL_DYE[((Math.floor(s * 6) % 6) + 6) % 6]; });
+  b.torus(0.165, 0.026, Math.PI * 2, 0, y - 0.105, 0, OL.K, Math.PI / 2, 0, 0, 1, 0.84, 1).ball(0.035, 0.03, 0.02, 0, y - 0.105, -0.15, OL.GOLD);    // belt
+  b.torus(0.125, 0.034, Math.PI * 2, 0, y + 0.17, 0, OL.SUIT_D, Math.PI / 2, 0, 0);                             // the neck ring his helmet locks onto
+  b.rbox(0.27, 0.27, 0.13, 0, y + 0.03, 0.18, OL.TEAL, 0.045).rbox(0.2, 0.05, 0.14, 0, y + 0.17, 0.18, OL.TEAL_D, 0.02);                    // life-support pack
+  for (const s of [-1, 1]) b.cap(0.035, 0.16, s * 0.155, y + 0.03, 0.19, OL.ORANGE).cap(0.018, 0.17, s * 0.1, y + 0.07, -0.115, OL.TEAL_D, 0.25, 0, -s * 0.12);
+  daisy(b, 0, y + 0.02, 0.25, 0.095, 1);
+}
+// one arm hanging from the shoulder; (x, y) is its middle
+function ollieArm(b, s, x, y, lean = s * 0.25) {
+  const c = Math.cos(lean), n = Math.sin(lean), at = (d) => [x - n * d, y + c * d];
+  b.cap(0.05, 0.12, x, y, -0.02, OL.SUIT, 0, 0, lean);
+  [[0.045, OL.PINK], [0.018, OL.ORANGE], [-0.009, OL.YEL], [-0.036, OL.TEAL]].forEach(([d, col]) => { const [ax, ay] = at(d); b.torus(0.047, 0.013, Math.PI * 2, ax, ay, -0.02, col, Math.PI / 2, lean, 0); });
+  const [hx, hy] = at(-0.11); b.ball(0.052, 0.052, 0.052, hx, hy, -0.025, OL.ORANGE);
+}
+function ollieHead(b, y = 0.74) {
+  b.hiBall(0.275, 0.26, 0.255, 0, y + 0.03, 0.065, 0xfffaf0);                             // the helmet shell
+  const SUNSET = [0x5b3fd0, 0xa845d8, 0xff5f9e, 0xff8a3d, 0xffd24a].map(c => new THREE.Color(c));
+  b.hiBall(0.216, 0.19, 0.175, 0, y + 0.005, -0.085, (px, py) => { const k = Math.min(3.999, Math.max(0, (y + 0.17 - py) / 0.34 * 4)), n = Math.floor(k); return SUNSET[n].clone().lerp(SUNSET[n + 1], k - n); });   // the visor: a mirrored cosmic sunset
+  b.torus(0.216, 0.032, Math.PI * 2, 0, y + 0.01, -0.105, OL.YEL, 0, 0, 0, 1, 0.94, 1);        // its rim
+  b.ball(0.062, 0.028, 0.012, -0.085, y + 0.1, -0.222, OL.W, -0.5, 0.35, 0.5).ball(0.018, 0.016, 0.01, -0.148, y + 0.045, -0.212, OL.W, -0.2, 0.6, 0);        // two glints
+  [[-0.052, OL.PINK], [0, OL.ORANGE], [0.052, OL.TEAL]].forEach(([x, col]) => b.torus(0.264, 0.022, Math.PI * 0.72, x, y + 0.03, 0.068, col, 0, -Math.PI / 2, 0));   // racing stripes over the top
+  for (const s of [-1, 1]) { b.ball(0.035, 0.09, 0.09, s * 0.262, y + 0.03, 0.05, OL.PURPLE); daisySide(b, s, s * 0.3, y + 0.03, 0.05, 0.075); }      // daisies over his ears
+}
+// the daisy on a spring that he uses for an antenna; it wobbles, so it is its own mesh, rooted at 0
+function ollieAntenna(b) { b.cap(0.01, 0.13, 0, 0.07, 0, OL.K); daisy(b, 0, 0.17, 0, 0.055, -1); daisy(b, 0, 0.17, 0.008, 0.055, 1); }
+function buildOllie() {
+  const group = new THREE.Group(), inner = new THREE.Group();
+  group.add(inner);
+  const b = new VB();
+  for (const s of [-1, 1]) { ollieLeg(b, s * 0.095, 0); ollieArm(b, s, s * 0.205, 0.41); }
+  ollieBody(b);
+  ollieHead(b);
+  inner.add(b.mesh());
+  const a = new VB();
+  ollieAntenna(a);
+  return finishHero(group, inner, [wobble(inner, a, 0.2, 0.92, 0.12, 1, 'x')]);
+}
+
 function buildCarla() {   // Carla: a capybara in a yellow princess dress and yellow heels
   const FUR = 0xa8754a, FUR_D = 0x86593a, K = 0x2e2230, DRESS = 0xffd84a, DRESS_D = 0xf2b52a, HEEL = 0xffc61a, GOLD = 0xffcf2a, GEM = 0xff7fb8;
   const group = new THREE.Group(), inner = new THREE.Group();
@@ -1291,6 +1353,7 @@ const HEROES = [
   { id: 'catstar', name: 'Catstar', build: buildCatstar, bg: '#fff1b8', price: 20, pad: '#ffd24a' },
   { id: 'leafwish', name: 'LeafWish', build: buildLeafWish, bg: '#e6dcff', price: 20, pad: '#7ad653' },
   { id: 'tuko', name: 'Tuko', build: buildTuko, bg: '#ffe1c4', price: 20, pad: '#ff9a3c' },
+  { id: 'ollie', name: 'Ollie', build: buildOllie, bg: '#d5f3ec', price: 20, pad: '#35b8a8' },
   { id: 'spider', name: 'Spicy Spider', build: buildSpicySpider, bg: '#e2e8ff', price: 20, pad: '#4f8fe6' },
   { id: 'lyla', name: 'Lyla', build: buildLyla, bg: '#e2f5dc', price: 20, pad: '#5fbf5a' },
   { id: 'carla', name: 'Carla', build: buildCarla, bg: '#fff3c4', price: 20, pad: '#ffb84a' },
@@ -2225,6 +2288,10 @@ const sfx = (() => {
         sweep('sine', n * 2, n * 2, t, 0.06, 0.16);
         sweep('triangle', n * 4, n * 4, t, 0.03, 0.04);
         sweep('triangle', n * 3, n * 3, t + 0.05, 0.05, 0.04);
+      } else if (id === 'ollie') {                              // far out: a theremin sliding up to the note, with a little echo
+        sweep('sine', n * 1.5, n * 2, t, 0.2, 0.12);
+        sweep('triangle', n * 1.5, n * 2, t, 0.14, 0.03);
+        sweep('sine', n * 2, n * 2, t + 0.17, 0.14, 0.035);
       } else if (id === 'spider') {                             // a little creepy: a shimmering, trembling glass note, and legs skittering
         eerie(n * 2, t, 0.42, 0.11);
         sweep('sine', n * 3, n * 3, t, 0.3, 0.02);
@@ -2275,7 +2342,7 @@ const sfx = (() => {
       if (id === 'organ') return ctx && !muted ? pipes(n, ctx.currentTime + Math.max(0, delay), 0.03, len) : null;   // an organ holds for as long as the key does
       if (!ctx || muted || amt <= 0) return null;
       const t = ctx.currentTime + Math.max(0, delay), o = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), g = ctx.createGain();
-      const V = { cane: ['triangle', 2, 5.5], santa: ['triangle', 0.5, 4], rudolph: ['sine', 2, 5], pumpking: ['sine', 1, 4], captain: ['triangle', 1, 0], betty: ['pulse', 1, 0], axolotl: ['sine', 1, 5], catstar: ['triangle', 1, 6.5], leafwish: ['triangle', 2, 0], tuko: ['sawtooth', 2, 0], siracha: ['sawtooth', 1, 0], ribbit: ['triangle', 0.5, 14], moonbun: ['sine', 2, 4], spider: ['sine', 2, 9], lyla: ['triangle', 0.5, 0], carla: ['sine', 2, 3] }[selfOf(id)] || ['triangle', 1, 0];
+      const V = { cane: ['triangle', 2, 5.5], santa: ['triangle', 0.5, 4], rudolph: ['sine', 2, 5], pumpking: ['sine', 1, 4], captain: ['triangle', 1, 0], betty: ['pulse', 1, 0], axolotl: ['sine', 1, 5], catstar: ['triangle', 1, 6.5], leafwish: ['triangle', 2, 0], tuko: ['sawtooth', 2, 0], ollie: ['sine', 2, 6.5], siracha: ['sawtooth', 1, 0], ribbit: ['triangle', 0.5, 14], moonbun: ['sine', 2, 4], spider: ['sine', 2, 9], lyla: ['triangle', 0.5, 0], carla: ['sine', 2, 3] }[selfOf(id)] || ['triangle', 1, 0];
       const [wave, oct, wob] = V;
       if (wave === 'pulse') o.setPeriodicWave(pulseWave()); else o.type = wave;
       o.frequency.value = n * oct;   // octaves of the pad's note, so it stays in key
@@ -3599,6 +3666,7 @@ const PUFFS = {
   catstar: [[0xffd23f, 0xfff3a0, 0xffffff], false],         // little stars
   leafwish: [[0x6cc94a, 0x8fe070, 0x4fa83a], false],        // leaves
   tuko: [[0xff8a2a, 0xffb24a, 0xd2541a], false],            // autumn leaves
+  ollie: [[0xffffff, 0xffc93c, 0xff6fa8], false],           // daisy petals
   spider: [[0x3f7fe0, 0xffffff, 0x9fc4ff], false],          // blue-heart confetti
   lyla: [[0x5fbf5a, 0xc9c9d2, 0xffffff], true],             // a puff of dust
   carla: [[0xffd84a, 0xfff4b0, 0xff7fb8], false],           // princess sparkles
@@ -7224,7 +7292,7 @@ function nextLeap(w) {
 // Sitting bends a hopper at the waist: while seated it wears a copy of its body with
 // everything below the hips swung forward, so its legs stick out over the front of
 // the seat. HIPS: where each one's legs meet its body (model units, before the 1.3 scale).
-const HIPS = { santa: 0.24, rudolph: 0.23, bunnycap: 0.25, pumpking: 0.12, captain: 0.265, betty: 0.265, axolotl: 0.18, catstar: 0.235, leafwish: 0.2, tuko: 0.235, spider: 0.235, lyla: 0.24, carla: 0.15, siracha: 0.17, ribbit: 0.235, moonbun: 0.235 };   // (Carla's at her skirt's hem: the dress sits on the seat, legs out from under it)
+const HIPS = { santa: 0.24, rudolph: 0.23, bunnycap: 0.25, pumpking: 0.12, captain: 0.265, betty: 0.265, axolotl: 0.18, catstar: 0.235, leafwish: 0.2, tuko: 0.235, ollie: 0.25, spider: 0.235, lyla: 0.24, carla: 0.15, siracha: 0.17, ribbit: 0.235, moonbun: 0.235 };   // (Carla's at her skirt's hem: the dress sits on the seat, legs out from under it)
 const TAIL_UP = -0.95;   // a low tail tips up and back over the back of the seat while sitting
 const SIT_BEND = 1.35;   // how far forward the legs swing (radians)
 const hipOf = w => (HIPS[w.id] ?? 0.22) * 1.3;
