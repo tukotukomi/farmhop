@@ -119,8 +119,8 @@ sushiBar: 'Sushi Bar', sushiPlan: 'Build a kitchen to cook your fish into sushi.
     bunkWho: 'Tap a hopper to invite them to the farm.', movedIn: '{name} moved in!',
     acct: {
       row: 'Account', signIn: 'Sign in with Google', why: 'Save your farm to your Google account and play on any device.',
-      signOut: 'Sign out', delete: 'Delete my cloud saves and account', privacy: 'Privacy',
-      deleteSure: 'Delete your cloud saves and account? Your farm stays on this device.',
+      signOut: 'Sign out', delete: 'Delete my Farm Hop cloud save', privacy: 'Privacy',
+      deleteSure: 'Delete your Farm Hop cloud save and sign out? Your farm stays on this device, and your other games are not touched.',
       saving: 'Saving to your account…', saved: 'Saved to your account at {time}', error: "Couldn't reach your account. It'll try again.",
       conflict: 'This device and your account have different farms.', choose: 'Choose which farm to keep',
       pickTitle: 'Which farm should we keep?', pickWhy: "This device and your account both have progress the other doesn't. Pick one to keep; the other is replaced.",
@@ -305,8 +305,8 @@ sushiBar: 'Barra de sushi', sushiPlan: 'Construye una cocina para convertir tus 
     bunkWho: 'Toca un saltarín para invitarlo a la granja.', movedIn: '¡{name} se mudó a la granja!',
     acct: {
       row: 'Cuenta', signIn: 'Iniciar sesión con Google', why: 'Guarda tu granja en tu cuenta de Google y juega en cualquier dispositivo.',
-      signOut: 'Cerrar sesión', delete: 'Borrar mis partidas en la nube y la cuenta', privacy: 'Privacidad',
-      deleteSure: '¿Borrar tus partidas en la nube y la cuenta? Tu granja se queda en este dispositivo.',
+      signOut: 'Cerrar sesión', delete: 'Borrar mi partida de Farm Hop en la nube', privacy: 'Privacidad',
+      deleteSure: '¿Borrar tu partida de Farm Hop en la nube y cerrar sesión? Tu granja se queda en este dispositivo y tus otros juegos no cambian.',
       saving: 'Guardando en tu cuenta…', saved: 'Guardado en tu cuenta a las {time}', error: 'No se pudo conectar con tu cuenta. Lo intentará de nuevo.',
       conflict: 'Este dispositivo y tu cuenta tienen granjas distintas.', choose: 'Elegir qué granja conservar',
       pickTitle: '¿Qué granja conservamos?', pickWhy: 'Este dispositivo y tu cuenta tienen progreso distinto. Elige una; la otra se reemplaza.',
@@ -491,8 +491,8 @@ sushiBar: '寿司吧', sushiPlan: '盖一间厨房，把鱼做成寿司。每种
     bunkWho: '点一个伙伴，邀请它来农场。', movedIn: '{name}搬进来了！',
     acct: {
       row: '账号', signIn: '使用 Google 账号登录', why: '把农场存到你的 Google 账号，在任何设备上继续玩。',
-      signOut: '退出登录', delete: '删除我的云存档和账号', privacy: '隐私',
-      deleteSure: '要删除你的云存档和账号吗？这台设备上的农场会保留。',
+      signOut: '退出登录', delete: '删除我的 Farm Hop 云存档', privacy: '隐私',
+      deleteSure: '要删除你的 Farm Hop 云存档并退出登录吗？这台设备上的农场会保留，其他游戏不受影响。',
       saving: '正在保存到你的账号…', saved: '已于 {time} 保存到你的账号', error: '暂时连不上你的账号，稍后会再试。',
       conflict: '这台设备和你的账号里的农场不一样。', choose: '选择保留哪个农场',
       pickTitle: '保留哪个农场？', pickWhy: '这台设备和你的账号各有对方没有的进度。选一个保留，另一个会被替换。',

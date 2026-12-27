@@ -11806,7 +11806,7 @@ if (account) {
   $('acctPickBtn').addEventListener('click', openPick);
   $('acctDel').addEventListener('click', async () => {
     if (!confirm(t('acct.deleteSure'))) return;
-    try { await account.deleteAll(); renderAccount(); } catch (e) { accountError(e); }
+    try { await account.deleteSave(); renderAccount(); } catch (e) { accountError(e); }
   });
   $('pickDevice').addEventListener('click', () => { closePick(); account.keep('device'); });
   $('pickAccount').addEventListener('click', () => { closePick(); account.keep('account'); });

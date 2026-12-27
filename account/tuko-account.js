@@ -18,7 +18,9 @@
 //   acct.on(state => ...)   // { ready, user: { name, email, photo } | null, status, savedAt, conflict }
 //   acct.prepare()   // load Firebase ahead (e.g. when the sign-in button shows), so the
 //                    // click opens Google's pop-up at once: browsers block late pop-ups
-//   acct.signIn()  acct.signOut()  acct.changed()  acct.keep('device' | 'account')  acct.deleteAll()
+//   acct.signIn()  acct.signOut()  acct.changed()  acct.keep('device' | 'account')
+//   acct.deleteSave()   // this site's save only, then signs out here
+//   acct.deleteAll()    // every site's saves and the account: for one shared button, not a single game's
 //   acct.peek('highlands')   // another site's save for the same person (read only): its data, or null
 //
 // status: 'off' (signed out), 'syncing', 'saved', 'error', 'conflict' (this device and
@@ -28,7 +30,7 @@
 // stay as quick as ever for everyone else.
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const KNOWN_APPS = ['farmhop', 'fractalize', 'fantasyradio', 'highlands'];   // also listed in firestore.rules
+const KNOWN_APPS = ['farmhop', 'fractalize', 'fantasyradio', 'highlands', 'fitmon', 'broadlines'];   // also listed in firestore.rules
 
 function hash(data) {   // FNV-1a over the save with its keys in order: "has it changed?"
   const s = JSON.stringify(data, Object.keys(data || {}).sort());
@@ -78,7 +80,7 @@ export function createAccount({ app, config, read, write, fresh = () => false })
     state.status = 'syncing'; emit();
     const snap = await fb.F.getDoc(ref());
     const local = read(), h = hash(local), meta = lsGet(META);
-    if (!snap.exists()) return push(local);
+    if (!snap.exists()) return meta && meta.uid === state.user.uid ? acct.signOut() : push(local);   // deleted from another device: don't put it back
     const cloud = snap.data(), at = cloud.savedAt?.toMillis?.() || 0;
     if (hash(cloud.data) === h) return agree(at, h);                   // already the same
     const same = meta && meta.uid === state.user.uid;
@@ -97,6 +99,7 @@ export function createAccount({ app, config, read, write, fresh = () => false })
   function pull(cloud, at) {
     lsSet(META, { uid: state.user.uid, at, hash: hash(cloud.data) });
     write(cloud.data);
+    agree(at, hash(cloud.data));   // for a site that carries on without reloading
   }
   // A save changed on this device: send it up in a few seconds (once things settle),
   // checking first that another device hasn't saved in the meantime.
@@ -106,6 +109,7 @@ export function createAccount({ app, config, read, write, fresh = () => false })
     if (meta && meta.uid === state.user.uid && meta.hash === h) return;   // nothing new
     state.status = 'syncing'; emit();
     const snap = await fb.F.getDoc(ref());
+    if (!snap.exists() && meta && meta.uid === state.user.uid) return acct.signOut();   // deleted from another device
     const at = snap.exists() ? snap.data().savedAt?.toMillis?.() || 0 : 0;
     if (snap.exists() && (!meta || meta.uid !== state.user.uid || meta.at !== at) && hash(snap.data().data) !== h) {
       state.status = 'conflict';                                       // another device saved since
@@ -158,6 +162,18 @@ export function createAccount({ app, config, read, write, fresh = () => false })
       if (!c) return;
       if (which === 'account') pull({ data: c.account }, c.at);
       else queue(() => push(read()));
+    },
+    // Remove this site's save from the account, leave the other sites' alone, and sign out
+    // here so it isn't sent straight back up. What's on the device stays.
+    async deleteSave() {
+      await load();
+      if (!state.user) return;
+      if (navigator.onLine === false) throw new Error('offline');
+      clearTimeout(timer);
+      const job = busy.then(() => fb.F.deleteDoc(ref()));   // after any save still on its way up
+      busy = job.catch(() => { });
+      await job;
+      await acct.signOut();
     },
     // Remove every save this person has on any of the sites, and the account itself.
     async deleteAll() {
