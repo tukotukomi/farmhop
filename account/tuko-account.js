@@ -30,7 +30,7 @@
 // stay as quick as ever for everyone else.
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const KNOWN_APPS = ['farmhop', 'fractalize', 'fantasyradio', 'highlands', 'fitmon', 'broadlines'];   // also listed in firestore.rules
+const KNOWN_APPS = ['farmhop', 'fractalize', 'fantasyradio', 'highlands', 'fitmon', 'broadlines', 'cosmicollie'];   // also listed in firestore.rules
 
 function hash(data) {   // FNV-1a over the save with its keys in order: "has it changed?"
   const s = JSON.stringify(data, Object.keys(data || {}).sort());
