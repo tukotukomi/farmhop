@@ -4484,7 +4484,7 @@ function openLand() {
 // the room's ✕ walks your hopper back out of the door.
 // The room is built once, far off to the side of the farm where nothing else is, and only
 // shown while you're inside. While the game's open the farm stops drawing and its sounds hush.
-const LOUNGE_URL = 'https://www.tuckermills.com/highlands/';
+const LOUNGE_URL = 'https://bytuko.fun/highlands/';
 const ROOM_AT = [-160, 0];   // farm space: well away from the farm and its countryside
 const lounge = { on: false, room: null, model: null, t: 0, fire: [], table: null, asked: null };
 const loungeOpen = () => $('lounge').classList.contains('show');
